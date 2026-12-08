@@ -1,5 +1,5 @@
 # ---- build ----
-FROM node:22-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
@@ -17,7 +17,7 @@ RUN pnpm --filter @arnexbrain/server --prod --legacy deploy /out/server
 # The onnx file comes last: if it is there, the model is complete. A failed download does not
 # stop the build; the server tries again at run time into HF_HOME.
 # EMBED_MODELS is a space separated list; empty means no model is baked into the image.
-FROM node:22-bookworm-slim AS models
+FROM node:26-bookworm-slim AS models
 ARG EMBED_MODELS="Xenova/bge-m3 Xenova/multilingual-e5-small"
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates \
@@ -30,7 +30,7 @@ RUN mkdir -p /models && for m in $EMBED_MODELS; do \
     done
 
 # ---- runtime ----
-FROM node:22-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production \
     PORT=8787 \
     PYTHONDONTWRITEBYTECODE=1 \
