@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type Metadata, type Sharp } from "sharp";
 
 /**
  * Image processing: cropping to the target frame, fitting a mask to the image, preserving the
@@ -795,8 +795,8 @@ export function backdropFor(prompt: string): KeyBackdropChoice {
  * A mask with no area to change, or one that changes everything, is rejected.
  */
 export async function normalizeMask(bytes: Uint8Array): Promise<Buffer> {
-  let image: sharp.Sharp;
-  let info: sharp.Metadata;
+  let image: Sharp;
+  let info: Metadata;
   try {
     image = sharp(bytes, { failOn: "error", limitInputPixels: 64_000_000 });
     info = await image.metadata();

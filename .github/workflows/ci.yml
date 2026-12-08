@@ -8,6 +8,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Weekly, so a newly published advisory shows up even when nothing is pushed
+  schedule:
+    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
@@ -45,3 +48,17 @@ jobs:
         run: pnpm --filter @arnexbrain/server route:eval --gate
       - name: Installer syntax
         run: bash -n install.sh && bash install.sh --dry-run --yes --no-domain
+
+  # Known vulnerabilities in what ships in the image. A separate job: a new advisory turns this
+  # one red without hiding the result of the quality gate.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Dependency audit (production, high and above)
+        run: pnpm audit --prod --audit-level high

@@ -2,3 +2,13 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: set this to true or false
+# Patched versions of transitive dependencies with published advisories (pnpm audit).
+# Remove an entry once the parent package depends on a fixed version itself.
+overrides:
+  '@huggingface/transformers>sharp': ^0.35.6
+  'onnxruntime-node>tar': ^8.0.2
+  cross-spawn: ^7.1.1
+  body-parser: ^2.4.0
+  qs: ^6.16.1
+  fast-uri: ^3.1.9
+  ip-address: ^10.7.4
