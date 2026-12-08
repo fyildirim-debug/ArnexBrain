@@ -36,6 +36,8 @@ export function ledgerCost(model: string, inTok: number | null, outTok: number |
 
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 const DAY_MS = 86_400_000;
+/** How long model ledger rows are kept */
+export const LEDGER_RETENTION_DAYS = 90;
 
 /** Incremental ledger summary: time of the last row read, daily pool cost, rows of the last 24 hours */
 interface LedgerAggRow { t: number; day: string; model: string; ok: boolean; poolUsd: number }
@@ -163,6 +165,22 @@ export class Ledger {
       cursor = page[page.length - 1]!.$id;
     }
     return { ok, attempts, poolUsd: round(poolUsd) };
+  }
+
+  /**
+   * Retention: deletes rows older than `days` (default 90; the panel reads 30 days, pacing 24 hours).
+   * At most `max` rows per run, so a long-neglected table is trimmed over several daily runs.
+   */
+  async prune(days = LEDGER_RETENTION_DAYS, max = 20_000): Promise<number> {
+    const before = new Date(Date.now() - days * DAY_MS).toISOString();
+    let removed = 0;
+    while (removed < max) {
+      const page = await this.rows.list(V3.ledger, { where: [W.lt('at', before)], order: [['at', 'asc']], limit: 100, select: ['at'] });
+      for (const r of page) if (await this.rows.remove(V3.ledger, r.$id)) removed++;
+      if (page.length < 100) break;
+    }
+    if (removed) this.cache = null;
+    return removed;
   }
 
   /** On startup: success times of the last 24 hours' calls (so the hourly/daily budget does not reset on restart) */

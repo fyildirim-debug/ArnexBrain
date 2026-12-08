@@ -11,7 +11,7 @@ import { EpisodeLog, episodeHash, hashFieldsOf } from './episodes.js';
 import { AppendQueue } from './queue.js';
 import { StorageV3, attachStorage } from './v3.js';
 import { requestModelJson, resetModelBudgets, type AttemptRecord } from '../memory/json-client.js';
-import { ledgerCost } from './ledger.js';
+import { Ledger, ledgerCost } from './ledger.js';
 import { formatEvent } from '../memory/journal.js';
 import { nextIngest } from './ingest.js';
 import { rmTemp } from '../test/tmp.js';
@@ -158,6 +158,25 @@ describe('model ledger', () => {
     expect(cost.listUsd).toBeCloseTo((1000 * 1.4 + 200 * 4.4) / 1e6, 10);
     expect(cost.poolUsd).toBeCloseTo(cost.listUsd! * 4, 10);
     expect(ledgerCost('unknown-model', 10, 10)).toEqual({ listUsd: null, poolUsd: null, priced: false });
+  });
+});
+
+describe.each(kinds)('model ledger retention (%s)', (_name, make) => {
+  it('prune removes rows older than the cut-off and keeps the rest', async () => {
+    const store = await make();
+    await ready(store);
+    const ledger = new Ledger(store.rows, 'aaaaaaaaaaaa', fastQueue());
+    const rec = (i: number) => ({ callId: `c${i}`, model: 'glm-5.3', requestedModel: 'glm-5.3', attempt: 0, inTok: 10, outTok: 5, cachedTok: null, reasoningTok: null, ms: 10, httpStatus: 200, ok: true, finishReason: 'stop', errorClass: null });
+    for (let i = 0; i < 5; i++) await ledger.add(rec(i));
+    const rows = await store.rows.list(V3.ledger, { where: [], limit: 100 });
+    expect(rows).toHaveLength(5);
+    const day = 86_400_000;
+    const ages = [400, 120, 91, 89, 0];
+    for (const [i, r] of rows.entries()) await store.rows.update(V3.ledger, r.$id, { at: new Date(Date.now() - ages[i]! * day).toISOString() });
+    expect(await ledger.prune(90)).toBe(3);
+    const left = await store.rows.list(V3.ledger, { where: [], limit: 100 });
+    expect(left).toHaveLength(2);
+    expect(await ledger.prune(90)).toBe(0);
   });
 });
 

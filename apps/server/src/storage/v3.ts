@@ -10,7 +10,7 @@ import { EpisodeLog } from './episodes.js';
 import { BrainLock, JobBook, SCHEMA_JOB } from './jobs.js';
 import { runIntegrity, type IntegrityReport } from './integrity.js';
 import { MigrationConflict, Migrator } from './migrate-v3.js';
-import { Ledger } from './ledger.js';
+import { LEDGER_RETENTION_DAYS, Ledger } from './ledger.js';
 import { AppendQueue } from './queue.js';
 import { SummaryRepo } from './summaries.js';
 import { VersionRepo } from './versions.js';
@@ -325,6 +325,8 @@ export class StorageV3 {
       if (!(await m.checkLegacy(row, payload)).changed) await runIntegrity(this);
     } else if (payload?.state === 'stale') await m.reimport(payload.staleWhy ?? 'returned from the legacy path');
     else if (payload?.state !== 'applying') await m.maybeApply(await m.dryRun());
+    const pruned = await this.ledger.prune().catch((err: Error) => { this.log(`[storage] ledger retention failed: ${err.message}`); return 0; });
+    if (pruned) this.log(`[storage] ledger retention: ${pruned} rows older than ${LEDGER_RETENTION_DAYS} days removed`);
   }
 
   /** Panel: runs the integrity job now */

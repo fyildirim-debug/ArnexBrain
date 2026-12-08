@@ -30,6 +30,19 @@ interface FileData {
   memoryHeads?: Record<string, { versionId: string | null; contentHash: string | null }>;
 }
 
+/** Makes a rename durable; some platforms and file systems cannot open a directory, which is not an error */
+async function syncDir(dir: string): Promise<void> {
+  let fh: fs.FileHandle | undefined;
+  try {
+    fh = await fs.open(dir, 'r');
+    await fh.sync();
+  } catch {
+    // best effort
+  } finally {
+    await fh?.close().catch(() => undefined);
+  }
+}
+
 /** Table engine error → RowConflict (409), or passed through unchanged */
 function mapped(err: unknown, table: string, id: string): unknown {
   if (err instanceof RowStoreError && err.status === 409) return new RowConflict(err.type === 'row_update_conflict' ? 'modified' : 'exists', table, id);
@@ -150,6 +163,8 @@ class FileRowStore implements RowStore {
 export class FileStore implements Store {
   private data: FileData = { secrets: [], clients: [], codes: [], tokens: [], audit: [], skillDefs: [], vault: [], knowledge: [], memories: [] };
   private writing: Promise<void> = Promise.resolve();
+  /** The write that has been scheduled but has not started yet (shared by the calls that arrive meanwhile) */
+  private queued: Promise<void> | null = null;
   private mem = new MemTables();
   /** CAS stamp of memories rows (equivalent of Appwrite $updatedAt; in-process) */
   private readonly stamps = new Map<string, string>();
@@ -211,17 +226,40 @@ export class FileStore implements Store {
     this.stamps.set(clean.id, this.mem.now());
   }
 
+  /**
+   * Writes the whole store to disk. Calls that arrive while a write is still waiting to start share that
+   * write: it serialises the data as it is when it starts, so a burst of changes costs one write, and a
+   * change made after it started gets the next one. Compact JSON (no indentation) keeps large stores small;
+   * older indented files are read the same way.
+   * The chain does not get stuck on an error; the error only reaches the callers waiting for that write,
+   * and the data stays in memory for the next write.
+   */
   private flush(): Promise<void> {
-    const snapshot = JSON.stringify(this.data, null, 2);
-    // Temp file + rename: an interrupted write does not corrupt store.json.
-    // The chain does not get stuck on an error; the error only reaches the caller waiting for that write.
-    const job = this.writing.catch(() => undefined).then(async () => {
-      const tmp = `${this.file}.${process.pid}.tmp`;
-      await fs.writeFile(tmp, snapshot, 'utf8');
-      await fs.rename(tmp, this.file);
+    if (this.queued) return this.queued;
+    const job = this.writing.catch(() => undefined).then(() => {
+      this.queued = null;
+      return this.writeAtomic(JSON.stringify(this.data));
     });
+    this.queued = job;
     this.writing = job;
     return job;
+  }
+
+  /**
+   * Temp file + fsync + rename + directory fsync: after a crash or power loss store.json is either the
+   * old or the new version, never empty or half written.
+   */
+  private async writeAtomic(text: string): Promise<void> {
+    const tmp = `${this.file}.${process.pid}.tmp`;
+    const fh = await fs.open(tmp, 'w');
+    try {
+      await fh.writeFile(text, 'utf8');
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    await fs.rename(tmp, this.file);
+    await syncDir(path.dirname(this.file));
   }
 
   async listMemories(): Promise<MemoryRow[]> {
