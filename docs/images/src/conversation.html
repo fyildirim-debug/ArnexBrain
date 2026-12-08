@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="base.css" />
+<style>
+  body { width: 1280px; height: 640px; padding: 48px 56px; }
+  .wrap { display: grid; grid-template-columns: 1fr 360px; gap: 40px; height: 100%; }
+  .chat { display: flex; flex-direction: column; gap: 16px; }
+  .msg { max-width: 720px; font-size: 15px; line-height: 1.6; }
+  .user { align-self: flex-end; background: #1b1b20; border: 1px solid var(--hair); padding: 14px 18px; border-radius: 18px 18px 4px 18px; }
+  .who { font-size: 10.5px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
+  .tool { border: 1px solid var(--hair-strong); background: var(--ink-2); font-size: 12.5px; }
+  .tool .head { display: flex; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--hair); color: var(--body); }
+  .tool .head b { color: var(--accent); font-weight: 500; }
+  .tool pre { padding: 12px 14px; font-family: inherit; white-space: pre-wrap; line-height: 1.6; color: var(--body); }
+  .tool pre .k { color: var(--cyan); }
+  .tool pre .s { color: var(--paper); }
+  .answer { padding: 2px 0; }
+  .answer b { font-weight: 500; }
+  .side { border-left: 1px solid var(--hair); padding-left: 32px; display: flex; flex-direction: column; gap: 18px; }
+  .side h2 { font-size: 44px; }
+  .side p { font-size: 13px; line-height: 1.65; color: var(--body); }
+  .side .chip { align-self: flex-start; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="chat">
+      <div class="msg user"><div class="who">You · Friday 16:40</div>Can I ship the new checkout to Acme Shop now?</div>
+
+      <div class="tool">
+        <div class="head"><span><b>knowledge_memory_ask</b> · ArnexBrain</span><span>12 ms · no model</span></div>
+        <pre><span class="k">question:</span> <span class="s">"deploy rules for Acme Shop"</span>
+
+<span class="k">[deploy-policy]</span> Deploys go out from the main branch through GitHub
+  Actions; every deploy runs the test suite first.
+<span class="k">[alex-working-hours]</span> Alex works 09:30–18:00 on weekdays and does not
+  want deploys after 17:00 or on Fridays.
+<span class="k">[insight-friday]</span> Most incidents in the last quarter followed
+  Friday deploys.
+<span class="k">theme · Shipping Acme Shop safely</span></pre>
+      </div>
+
+      <div class="tool">
+        <div class="head"><span><b>knowledge_read</b> · deploy-checklist</span><span>3 ms</span></div>
+        <pre>1. All tests green on main.  2. Migration reviewed and backed up.
+3. Deploy through GitHub Actions.  4. Test card on shop.example.com …</pre>
+      </div>
+
+      <div class="msg answer"><div class="who">Assistant</div>Better not: it is <b>Friday</b>, and your rule is no deploys on Fridays or after 17:00. Merge to main today so the tests run, and ship Monday morning with the deploy checklist. Want me to open the pull request?</div>
+    </div>
+
+    <div class="side">
+      <div class="label">In practice</div>
+      <h2 class="display">It already knows<span class="dot">.</span></h2>
+      <p>The assistant asks the brain before it answers. The rule you mentioned once, months ago, in a different app, comes back with its source key.</p>
+      <p>When something new comes up, <span style="color:var(--paper)">knowledge_memory_process</span> files it away: grounded, linked and versioned.</p>
+      <span class="chip"><i></i>Same memory in every client</span>
+    </div>
+  </div>
+</body>
+</html>

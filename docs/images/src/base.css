@@ -1,0 +1,39 @@
+/* Shared look of the README figures: the same type and colours as the panel */
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap');
+
+:root {
+  --ink: #0a0a0b;
+  --ink-2: #111114;
+  --paper: #f2f0ec;
+  --accent: oklch(0.72 0.19 25);
+  --accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+  --accent-border: color-mix(in oklab, var(--accent) 45%, transparent);
+  --body: rgba(242, 240, 236, 0.6);
+  --dim: rgba(242, 240, 236, 0.38);
+  --hair: rgba(255, 255, 255, 0.12);
+  --hair-strong: rgba(255, 255, 255, 0.2);
+  --cyan: #7dd3fc;
+  --violet: #a78bfa;
+  --amber: #fbbf24;
+  --green: #86efac;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  background: var(--ink);
+  color: var(--paper);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+.display { font-family: 'Anton', Impact, sans-serif; text-transform: uppercase; letter-spacing: 0.005em; line-height: 0.92; }
+.dot { color: var(--accent); }
+.label { font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--dim); }
+.chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--hair-strong); border-radius: 999px; padding: 7px 14px; font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--body); }
+.chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.box { border: 1px solid var(--hair-strong); background: var(--ink-2); padding: 18px 20px; }
+.box h3 { font-family: 'Anton', Impact, sans-serif; font-weight: 400; text-transform: uppercase; font-size: 22px; letter-spacing: 0.01em; margin-bottom: 6px; }
+.box p { font-size: 12.5px; line-height: 1.55; color: var(--body); }
+.mono-s { font-size: 12px; color: var(--body); }
+.accent-box { border-color: var(--accent-border); background: linear-gradient(180deg, var(--accent-soft), transparent 70%), var(--ink-2); }

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="base.css" />
+<style>
+  body { width: 1280px; height: 640px; overflow: hidden; position: relative; }
+  .sky { position: absolute; inset: 0 0 0 480px; background: url('galaxy-crop.jpg') center / cover no-repeat; opacity: 0.95; }
+  .sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--ink) 0%, rgba(10,10,11,0.86) 22%, rgba(10,10,11,0.2) 60%, rgba(10,10,11,0.35) 100%), linear-gradient(0deg, rgba(10,10,11,0.7), transparent 35%); }
+  .content { position: absolute; left: 64px; top: 64px; right: 64px; bottom: 56px; display: flex; flex-direction: column; }
+  .brand { font-family: 'Anton', Impact, sans-serif; font-size: 20px; letter-spacing: 0.06em; }
+  h1 { font-size: 132px; margin-top: 64px; }
+  .tag { margin-top: 26px; font-size: 21px; line-height: 1.5; color: var(--paper); max-width: 620px; font-weight: 300; }
+  .tag b { font-weight: 500; }
+  .chips { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; max-width: 760px; }
+  .chips .chip { background: rgba(10,10,11,0.6); }
+  .corner { position: absolute; right: 64px; bottom: 64px; text-align: right; }
+</style>
+</head>
+<body>
+  <div class="sky"></div>
+  <div class="content">
+    <div class="brand">ARNEX<span class="dot">.</span>BRAIN</div>
+    <h1 class="display">Second brain<span class="dot">.</span></h1>
+    <p class="tag">Long-term <b>memory</b>, a <b>knowledge base</b>, an encrypted <b>vault</b> and your own <b>tools</b> for Claude, ChatGPT and every MCP client. Self-hosted.</p>
+    <div class="chips">
+      <span class="chip"><i></i>MCP</span>
+      <span class="chip"><i></i>OAuth 2.1 + PKCE</span>
+      <span class="chip"><i></i>AES-256-GCM</span>
+      <span class="chip"><i></i>Hybrid search</span>
+      <span class="chip"><i></i>One Docker image</span>
+      <span class="chip"><i></i>AGPL-3.0</span>
+    </div>
+  </div>
+  <div class="corner label">Your server · Your data · Your models</div>
+</body>
+</html>

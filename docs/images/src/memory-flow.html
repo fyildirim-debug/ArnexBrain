@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="base.css" />
+<style>
+  body { width: 1600px; height: 850px; padding: 56px 60px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--hair); padding-bottom: 22px; }
+  header h1 { font-size: 64px; }
+  header p { max-width: 560px; text-align: right; font-size: 13px; line-height: 1.6; color: var(--body); }
+  section { margin-top: 34px; }
+  .lane-title { display: flex; align-items: baseline; gap: 16px; margin-bottom: 14px; }
+  .lane-title h2 { font-size: 30px; }
+  .lane-title code { font-size: 13px; color: var(--accent); }
+  .lane { display: flex; align-items: stretch; }
+  .step { flex: 1; border: 1px solid var(--hair-strong); background: var(--ink-2); padding: 14px 16px; position: relative; }
+  .step .n { font-size: 11px; letter-spacing: 0.2em; color: var(--dim); }
+  .step h3 { font-family: 'Anton', Impact, sans-serif; font-weight: 400; text-transform: uppercase; font-size: 19px; margin: 6px 0 6px; letter-spacing: 0.01em; }
+  .step p { font-size: 11.5px; line-height: 1.5; color: var(--body); }
+  .step.key { border-color: var(--accent-border); background: linear-gradient(180deg, var(--accent-soft), transparent 70%), var(--ink-2); }
+  .arrow { width: 26px; display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 18px; }
+  .gates { display: flex; gap: 12px; margin-top: 14px; }
+  .gate { flex: 1; border: 1px dashed var(--hair-strong); padding: 10px 14px; font-size: 11.5px; line-height: 1.5; color: var(--body); }
+  .gate b { color: var(--paper); font-weight: 500; }
+</style>
+</head>
+<body>
+  <header>
+    <h1 class="display">How memory works<span class="dot">.</span></h1>
+    <p>Storing and searching needs no model. The model only proposes; every write is checked against the input, versioned and reversible.</p>
+  </header>
+
+  <section>
+    <div class="lane-title"><h2 class="display">Remember</h2><code>knowledge_memory_process · knowledge_memory_save</code></div>
+    <div class="lane">
+      <div class="step"><div class="n">01</div><h3>Redact</h3><p>Passwords, tokens and keys are removed before anything is stored or sent.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="n">02</div><h3>Queue</h3><p>The text becomes an episode with a lease; a crash or restart picks it up again.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="n">03</div><h3>Plan</h3><p>The model sees related entries and proposes create, update, merge, link or retire.</p></div>
+      <div class="arrow">→</div>
+      <div class="step key"><div class="n">04</div><h3>Ground</h3><p>Each fact needs a verbatim quote; every number, date, address and version must appear in it.</p></div>
+      <div class="arrow">→</div>
+      <div class="step key"><div class="n">05</div><h3>Approve</h3><p>Merge, replace and delete need a model of another family, or wait in the review queue.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="n">06</div><h3>Commit</h3><p>Versioned write with compare-and-set; links and aliases updated; history kept.</p></div>
+    </div>
+    <div class="gates">
+      <div class="gate"><b>facts[]</b> you already know are written directly, without a model call.</div>
+      <div class="gate"><b>Retired, not deleted:</b> when a system is shut down its entries stay as marked history.</div>
+      <div class="gate"><b>Budgets:</b> hourly and daily call limits and a share of the provider quota.</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="lane-title"><h2 class="display">Recall</h2><code>knowledge_memory_ask · knowledge_memory_context</code></div>
+    <div class="lane">
+      <div class="step"><div class="n">01</div><h3>Analyse</h3><p>English and Turkish folding, suffixes and date phrases such as "last week".</p></div>
+      <div class="arrow">→</div>
+      <div class="step key"><div class="n">02</div><h3>Search</h3><p>Three arms: BM25 keywords, local embeddings and a time window.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="n">03</div><h3>Fuse</h3><p>Weighted reciprocal rank fusion, then a quality factor from use and verification.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="n">04</div><h3>Expand</h3><p>Typed links (depends on, part of) and a short graph walk bring related entries.</p></div>
+      <div class="arrow">→</div>
+      <div class="step"><div class="n">05</div><h3>Budget</h3><p>Up to 16 entries and 8000 characters, with theme summaries and conflicts.</p></div>
+      <div class="arrow">→</div>
+      <div class="step key"><div class="n">06</div><h3>Answer</h3><p>Compiled context with entry keys. No model call unless you ask for mode "ai".</p></div>
+    </div>
+  </section>
+</body>
+</html>
