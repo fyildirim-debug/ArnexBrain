@@ -748,9 +748,14 @@ export class ImageService {
   }
 
   /** Queues the generation; jobs run one after another */
-  enqueue(request: GenerateRequest): ImageJob {
+  /** Throws 429 when the queue has no room; checked before a request brings images into the gallery */
+  assertQueueRoom(): void {
     const active = [...this.jobs.values()].filter((j) => j.status === 'queued' || j.status === 'running').length;
     if (active >= (this.opts.maxQueue ?? 4)) throw new ImageError('Queue is full: wait for earlier generations to finish', 429);
+  }
+
+  enqueue(request: GenerateRequest): ImageJob {
+    this.assertQueueRoom();
     const job: ImageJob = { id: randomBytes(8).toString('hex'), status: 'queued', request, createdAt: new Date().toISOString(), images: [] };
     this.jobs.set(job.id, job);
     for (const old of [...this.jobs.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {

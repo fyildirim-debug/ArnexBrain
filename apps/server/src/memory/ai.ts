@@ -951,7 +951,9 @@ export class MemoryAiService {
    * the review queue (ungrounded).
    */
   private async connect(action: MemoryAction, entries: MemoryEntry[], threshold: number, ctx?: ApprovalContext, ground?: string): Promise<Record<string, unknown>> {
-    if (Number(action.confidence) < threshold) return {action: action.action, applied: false, reason: 'Not enough confidence to merge'};
+    // A missing or non-numeric confidence is NaN, and NaN < threshold is false: it must not pass as enough
+    const confidence = Number(action.confidence);
+    if (!Number.isFinite(confidence) || confidence > 1 || confidence < threshold) return {action: action.action, applied: false, reason: 'Not enough confidence to merge'};
     const keys = [...new Set([action.targetKey, ...(action.sourceKeys ?? [])])];
     if (keys.length < 2 || keys.length > 4 || keys.some(k => typeof k !== 'string')) throw new MemoryError('Invalid relation keys');
     const before = keys.map(k => entries.find(e => e.key === k));

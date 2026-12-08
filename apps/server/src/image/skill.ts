@@ -8,6 +8,10 @@ import { ImageError, ImageService, MAX_COUNT, MAX_REFERENCES, RATIOS, validateRe
 /** Longest wait of a single call: so the client does not time out; the job keeps running in the background */
 // The Claude client cuts an MCP call off at 60 s: the job id must come back before that
 const WAIT_MS = Number(process.env.ARNEX_IMAGE_WAIT_MS ?? 45_000);
+/** Stand-in ids (valid in form) for images that are only imported once the request has passed validation */
+const PLACEHOLDER_SOURCE = 'pending-source-000';
+const PLACEHOLDER_REFERENCE = 'pending-reference-';
+const PLACEHOLDER_MASK = '0000000000000000';
 
 export const imageUrl = (rec: Pick<ImageRecord, 'file'>): string => `${config.publicUrl}/g/${rec.file}`;
 
@@ -279,14 +283,25 @@ export function imageSkill(service: ImageService): BuiltinSkill {
   const start = async (mode: Mode, input: Record<string, unknown>, prompt: unknown) => {
     // Before importing URLs: an empty instruction must not add an image to the gallery for nothing
     if (mode !== 'remove_background' && !(typeof prompt === 'string' && prompt.trim())) throw new ImageError(mode === 'generate' ? 'prompt must not be empty' : 'instruction must not be empty: say what should change');
-    const source = typeof input.source === 'string' ? await service.resolveRef(input.source) : typeof input.id === 'string' ? input.id : undefined;
     const refsRaw = input.reference === undefined ? [] : Array.isArray(input.reference) ? input.reference : [input.reference];
     if (refsRaw.length > MAX_REFERENCES) throw new ImageError(`At most ${MAX_REFERENCES} reference images may be given`);
+    if (input.mask !== undefined && mode !== 'edit' && mode !== 'revise') throw new ImageError('mask is only used with edit and revise');
+    const hasMask = typeof input.mask === 'string' && !!input.mask.trim();
+    const build = (source: string | undefined, references: string[], mask: string | undefined) =>
+      validateRequest({ mode, prompt, ratio: input.ratio, transparent: input.transparent, count: input.count, source, references, preset: input.preset, size: input.size, mask });
+    // Everything that can be refused is checked before a URL, data URL or mask is written into the gallery:
+    // stand-in ids take the place of the images that are not imported yet, then the queue must have room
+    build(
+      typeof input.source === 'string' ? PLACEHOLDER_SOURCE : typeof input.id === 'string' ? input.id : undefined,
+      refsRaw.map((_, i) => `${PLACEHOLDER_REFERENCE}${i}`),
+      hasMask ? PLACEHOLDER_MASK : undefined,
+    );
+    service.assertQueueRoom();
+    const source = typeof input.source === 'string' ? await service.resolveRef(input.source) : typeof input.id === 'string' ? input.id : undefined;
     const references: string[] = [];
     for (const r of refsRaw) references.push(await service.resolveRef(String(r)));
-    if (input.mask !== undefined && mode !== 'edit' && mode !== 'revise') throw new ImageError('mask is only used with edit and revise');
-    const maskId = typeof input.mask === 'string' && input.mask.trim() ? await service.saveMask(input.mask) : undefined;
-    const request = validateRequest({ mode, prompt, ratio: input.ratio, transparent: input.transparent, count: input.count, source, references, preset: input.preset, size: input.size, mask: maskId });
+    const maskId = hasMask ? await service.saveMask(input.mask as string) : undefined;
+    const request = build(source, references, maskId);
     const job = service.enqueue(request);
     return result(await service.wait(job.id, WAIT_MS));
   };

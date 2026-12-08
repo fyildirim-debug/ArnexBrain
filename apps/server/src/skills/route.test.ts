@@ -217,9 +217,12 @@ describe('brain_route', () => {
     for (const decision of ['refused', 'invalid']) expect(traces.some((t) => JSON.parse(t.resultPreview).decision === decision), decision).toBe(true);
   });
 
-  it('behaves the same for a direct MCP call: valid input runs, an unknown key is dropped', async () => {
+  it('behaves the same for a direct MCP call: valid input runs, an unknown key is refused', async () => {
+    const ok = await client.callTool({ name: 'xx_yy_zz', arguments: { id: '9' } });
+    expect(ok.isError).toBe(false);
+    expect((ok.content as Array<{ text: string }>)[0]!.text).toContain('ran: xx_yy.zz {"id":"9"}');
     const r = await client.callTool({ name: 'xx_yy_zz', arguments: { id: '9', extra: 1 } });
-    expect(r.isError).toBe(false);
-    expect((r.content as Array<{ text: string }>)[0]!.text).toContain('ran: xx_yy.zz {"id":"9"}');
+    expect(r.isError).toBe(true);
+    expect((r.content as Array<{ text: string }>)[0]!.text).toContain('extra');
   });
 });

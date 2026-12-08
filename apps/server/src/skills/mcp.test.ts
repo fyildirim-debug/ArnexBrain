@@ -70,6 +70,14 @@ describe('MCP knowledge surface', () => {
     expect(body.memoryKeys).toContain('panel-address');
   });
 
+  it('a direct call with an unknown or misspelled parameter is refused, not silently dropped', async () => {
+    const ask = (await client.listTools()).tools.find((t) => t.name === 'knowledge_memory_ask')!;
+    expect(ask.inputSchema.additionalProperties).toBe(false);
+    const r = await client.callTool({ name: 'knowledge_memory_ask', arguments: { question: 'address of the panels', mdoe: 'ai' } });
+    expect(r.isError).toBe(true);
+    expect((r.content as { text: string }[])[0]!.text).toContain('mdoe');
+  });
+
   it('prompts/list + prompts/get: the skill document and install', async () => {
     const list = await client.listPrompts();
     expect(list.prompts.map((p) => p.name).sort()).toEqual(['design', 'install']);

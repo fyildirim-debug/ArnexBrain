@@ -4,7 +4,7 @@ import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
 import { z } from 'zod';
 import type { Store } from '../store/types.js';
 import type { ToolDef } from './manifest.js';
-import { paramShape, validateToolInput } from './params.js';
+import { toolInputSchema, validateToolInput } from './params.js';
 import { ROUTE_TOOL, toolFullName, type Skill } from './registry.js';
 import { SkillRunError, SkillRunner } from './runner.js';
 import { ToolIndex, localDecision, rankTools, toolCard, type Embedder, type ToolCard, type ToolRanking } from '../routing/candidates.js';
@@ -231,13 +231,13 @@ export async function buildMcpServer(skills: Skill[], ctx: McpBuildContext, auth
   }
 
   for (const [fullName, { skill, tool }] of byFullName) {
-    const shape = paramShape(tool);
     server.registerTool(
       fullName,
       {
         title: tool.title ?? `${skill.manifest.title} · ${tool.name}`,
         description: tool.description,
-        inputSchema: shape,
+        // Strict: an unknown or misspelled parameter is an error the client sees, not a key the SDK silently drops
+        inputSchema: toolInputSchema(tool),
         annotations: {
           readOnlyHint: tool.readOnly,
           destructiveHint: tool.destructive,

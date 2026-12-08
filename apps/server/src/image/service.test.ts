@@ -437,6 +437,27 @@ describe('Safe download', () => {
   });
 });
 
+describe('image skill: a refused request imports nothing', () => {
+  it('a bad preset, count or full queue leaves no image from a URL source or reference in the gallery', async () => {
+    const png = fs.readFileSync(path.join(home, 'src.png'));
+    const s3 = new ImageService(account, { root: fs.mkdtempSync(path.join(dir, 'refused-')), fetchImage: async () => png, maxQueue: 0 });
+    const h = (n: string) => imageSkill(s3).handlers.get(n)!;
+    login();
+    const url = 'https://example.com/foto.png';
+    for (const input of [
+      { source: url, instruction: 'x', preset: 'no-such-preset' },
+      { source: url, instruction: 'x', count: 9 },
+      { source: url, instruction: 'x', reference: url, size: 'huge' },
+      // Valid request, but the queue has no room
+      { source: url, instruction: 'make the sky purple' },
+    ]) {
+      const r = await h('edit')(input, {});
+      expect(r.ok, JSON.stringify(input)).toBe(false);
+      expect(await s3.list(), JSON.stringify(input)).toEqual([]);
+    }
+  });
+});
+
 describe('image skill: editing tools', () => {
   it('14 tools are defined separately; edit works with a URL, revise/show/undo/trash', async () => {
     const png = fs.readFileSync(path.join(home, 'src.png'));

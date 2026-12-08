@@ -49,7 +49,7 @@ export function paramToZod(p: ParamDef): z.ZodTypeAny {
   return s;
 }
 
-/** Raw shape for the MCP inputSchema (the SDK silently drops unknown keys) */
+/** Raw shape of the tool parameters (a plain z.object over it would silently drop unknown keys) */
 export function paramShape(tool: ToolDef): Record<string, z.ZodTypeAny> {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const [k, p] of Object.entries(tool.params)) shape[k] = paramToZod(p);

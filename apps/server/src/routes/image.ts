@@ -88,9 +88,13 @@ export function imageRoutes(deps: { store: Store; image: ImageService; beforeLog
 
   app.post('/api/image/generate', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
-    // A mask painted in the panel arrives as a data URL; it is saved and attached to the job by its id
-    const mask = typeof body.mask === 'string' && body.mask ? await svc.saveMask(body.mask) : undefined;
-    const request = validateRequest({ mode: body.mode, prompt: body.prompt, ratio: body.ratio, transparent: body.transparent, count: body.count, source: body.source, references: body.references, edit: body.edit, preset: body.preset, size: body.size, mask });
+    // A mask painted in the panel arrives as a data URL; it is saved and attached to the job by its id,
+    // but only once the request (checked first with a stand-in mask id) and the queue would accept it
+    const build = (mask: string | undefined) => validateRequest({ mode: body.mode, prompt: body.prompt, ratio: body.ratio, transparent: body.transparent, count: body.count, source: body.source, references: body.references, edit: body.edit, preset: body.preset, size: body.size, mask });
+    const hasMask = typeof body.mask === 'string' && !!body.mask;
+    build(hasMask ? '0000000000000000' : undefined);
+    svc.assertQueueRoom();
+    const request = build(hasMask ? await svc.saveMask(body.mask as string) : undefined);
     for (const id of [...(request.source ? [request.source] : []), ...(request.references ?? [])]) await svc.get(id);
     const job = svc.enqueue(request);
     void audit(c, request.mode, { ratio: request.ratio, transparent: request.transparent, count: request.count, source: request.source, references: request.references, prompt: request.prompt.slice(0, 120) }, true, `job ${job.id}`);

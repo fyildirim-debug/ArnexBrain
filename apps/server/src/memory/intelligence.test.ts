@@ -61,6 +61,28 @@ describe('typed and temporal relations', () => {
     expect(tags).toContain('related:b-entry');
     expect(tags.some((t) => t.startsWith('rel:'))).toBe(false);
   });
+
+  it('writes no link when the model gives no confidence, a non-number or one above 1', async () => {
+    const { memory, control, e } = await setup('typed-confidence');
+    const a = await e('c-first', 'The first entry about the confidence check.');
+    const b = await e('c-second', 'The second entry about the confidence check.');
+    const c = await e('c-third', 'The third entry about the confidence check.');
+    const d = await e('c-fourth', 'The fourth entry about the confidence check.');
+    vi.stubGlobal('fetch', vi.fn(async () => reply({
+      name: 'X',
+      summary: 'Y',
+      links: [
+        { a: 'c-first', b: 'c-second', relation: 'related', reason: 'no confidence' },
+        { a: 'c-first', b: 'c-third', relation: 'related', reason: 'text', confidence: 'high' },
+        { a: 'c-second', b: 'c-fourth', relation: 'related', reason: 'too large', confidence: 7 },
+      ],
+      conflicts: [],
+    })));
+    await control.summarizeCluster({ cluster: { members: [a, b, c, d], anchor: a }, theme: null });
+    for (const key of ['c-first', 'c-second', 'c-third', 'c-fourth']) {
+      expect((await memory.get(key)).tags.filter((t) => t.startsWith('related:') || t.startsWith('rel:')), key).toEqual([]);
+    }
+  });
 });
 
 describe('layered themes', () => {
