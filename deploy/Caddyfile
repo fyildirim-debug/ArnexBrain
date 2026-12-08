@@ -2,6 +2,10 @@
 # this host and ports 80 and 443 must be reachable.
 {$ARNEX_DOMAIN} {
 	encode zstd gzip
+	# Largest upload the server accepts (chat export import); the server limits each route itself.
+	request_body {
+		max_size 80MB
+	}
 	reverse_proxy arnexbrain:8787 {
 		# The server's rate limiter reads the client address from this header.
 		header_up X-Real-IP {remote_host}

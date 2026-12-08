@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import { requestBodyLimit } from './body-limit.js';
 import { config } from './config.js';
 import { oauthRoutes } from './oauth/routes.js';
 import { errorPage } from './pages.js';
@@ -74,6 +75,9 @@ export function createApp(deps: AppDeps): Hono {
       crossOriginOpenerPolicy: false,
     }),
   );
+
+  // Request bodies are counted as they arrive: a chunked upload with no Content-Length cannot exhaust memory
+  app.use('*', requestBodyLimit());
 
   app.get('/healthz', (c) => c.json({ ok: true, skills: deps.registry.list().map((s) => s.manifest.name) }));
 
