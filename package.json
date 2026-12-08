@@ -4,6 +4,24 @@
   "version": "0.1.0",
   "description": "Self-hosted memory, knowledge base and vault for AI assistants, served over MCP with OAuth 2.1",
   "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/fyildirim-debug/ArnexBrain#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fyildirim-debug/ArnexBrain.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fyildirim-debug/ArnexBrain/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-memory",
+    "second-brain",
+    "knowledge-base",
+    "vault",
+    "self-hosted",
+    "oauth2"
+  ],
   "packageManager": "pnpm@10.33.0",
   "engines": { "node": ">=22" },
   "scripts": {

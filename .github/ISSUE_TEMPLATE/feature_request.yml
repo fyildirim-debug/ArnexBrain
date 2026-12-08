@@ -1,0 +1,36 @@
+name: Feature request
+description: An idea for a new capability or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do
+      description: The situation you are in and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: The behaviour you would like to see. A sketch of the tool, setting or screen is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds you tried
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Memory
+        - Knowledge base
+        - Vault
+        - Skills and API editor
+        - Image generation
+        - Panel
+        - Installer and deployment
+        - Other

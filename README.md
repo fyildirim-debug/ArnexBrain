@@ -14,6 +14,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/fyildirim-debug/ArnexBrain/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/fyildirim-debug/ArnexBrain/ci.yml?branch=main&style=flat-square&labelColor=0a0a0b&label=CI" /></a>
+  <a href="https://github.com/fyildirim-debug/ArnexBrain/releases"><img alt="Release" src="https://img.shields.io/github/v/release/fyildirim-debug/ArnexBrain?style=flat-square&labelColor=0a0a0b&color=f2f0ec" /></a>
   <img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-0a0a0b?style=flat-square&labelColor=0a0a0b&color=ff5a4e" />
   <img alt="MCP" src="https://img.shields.io/badge/protocol-MCP-0a0a0b?style=flat-square&labelColor=0a0a0b&color=f2f0ec" />
   <img alt="OAuth 2.1" src="https://img.shields.io/badge/auth-OAuth%202.1%20%2B%20PKCE-0a0a0b?style=flat-square&labelColor=0a0a0b&color=f2f0ec" />
@@ -537,6 +539,10 @@ Report vulnerabilities privately, see [SECURITY.md](SECURITY.md). In short:
 - rate limits on sign-in, OAuth and the panel API, and a request body limit on every route;
 - outbound fetches refuse private and internal addresses;
 - every tool call is recorded in the audit log.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) and the [releases](https://github.com/fyildirim-debug/ArnexBrain/releases).
 
 ## License
 
