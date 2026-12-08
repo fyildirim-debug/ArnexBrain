@@ -299,7 +299,8 @@ sudo ./install.sh --yes --domain brain.example.com --email you@example.com \
 ```
 
 `./install.sh --dry-run` prints the plan and the `.env` it would write without touching the
-system. `--update` pulls and rebuilds, `--status` shows health, `--help` lists every option.
+system. `--update` pulls and rebuilds, `--status` shows health, `--backups` and `--restore` handle
+[backups](#backups), `--help` lists every option.
 Running the installer again keeps your master key and data.
 
 ### Sizing
@@ -471,6 +472,32 @@ documents every setting.
 The server writes an encrypted, compressed backup of the whole store at boot and every 24 hours
 and keeps the two newest under the data volume; the panel shows their state. Back up the data
 volume and your master key together: one is useless without the other.
+
+If the store is ever lost or emptied, the server starts on an empty one and its new backups would
+push the good ones out. It notices: a backup that holds much more than the newest two is kept for
+30 days, and the log says which one.
+
+### Restore
+
+```bash
+./install.sh --backups            # list the backups
+./install.sh --restore            # restore the newest (or the last full one after a loss)
+./install.sh --restore arnex-20261208-1737.json.gz.enc
+```
+
+`--restore` shows what the backup holds, asks, stops the server, adds the rows that are missing
+and starts the server again. Rows that already exist are left alone; `--overwrite` writes the
+backup's version over them. A backup opens only with the `ARNEX_MASTER_KEY` it was written with.
+
+Without the installer, the same command runs in a one-off container (stop the server first; with
+the file store it keeps the data in memory and would write over the restored store):
+
+```bash
+docker compose stop arnexbrain
+docker compose run --rm --no-deps arnexbrain node apps/server/dist/cli/restore.js --check
+docker compose run --rm --no-deps arnexbrain node apps/server/dist/cli/restore.js --yes
+docker compose up -d
+```
 
 ## Languages
 

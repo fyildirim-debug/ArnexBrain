@@ -20,8 +20,10 @@ import type { AuditEntry, KnowledgeRow, MemoryRow, OAuthClient, SecretRow, Skill
  *
  * File: DATA_DIR/backups/arnex-YYYYMMDD-HHmm.json.gz.enc (UTC), 0600, written atomically via a temp file
  * + rename and verified by reading it back as a stream. Taken at startup (before the brain starts any job)
- * and every 24 hours. Retention: only the two newest backups (RETENTION); only older
- * BACKUP files that match this name are deleted. Restore is not exposed to MCP.
+ * and every 24 hours. Retention: the two newest backups (RETENTION), plus the last one that is much
+ * larger than those when the store has shrunk (see retentionPlan); only older BACKUP files that match
+ * this name are deleted. Restore is not exposed to MCP: it is a command (cli/restore.ts,
+ * install.sh --restore).
  *
  * The metadata of evidence (episodes) rows is always backed up; their bodies only for the last 14 days and
  * for those waiting to be processed, newest first, up to 64 MB in total. Older bodies that are left out
@@ -86,6 +88,8 @@ export interface BackupFile {
   size: number;
   /** Time in the file name (UTC, minute) */
   at: string;
+  /** Row counts from the head of the file, when they were read (see readBackupCounts) */
+  counts?: Record<string, number> | null;
 }
 
 export const backupDir = (): string => path.join(config.dataDir, 'backups');
@@ -329,6 +333,29 @@ export async function readBackupPlain(file: string): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+class StopReading extends Error {}
+
+/**
+ * Row counts of a backup, read from the head of the file: `counts` is written before the rows, so only
+ * the first piece is decrypted and unpacked. The cipher tag is not verified (reading stops early); this is
+ * for comparing backups with each other, not for trusting their content. null if they cannot be read.
+ */
+export async function readBackupCounts(file: string): Promise<Record<string, number> | null> {
+  let head = '';
+  let found: Record<string, number> | null = null;
+  try {
+    await scanBackupFile(file, (chunk) => {
+      head += chunk.toString('latin1');
+      const m = /"counts":(\{[^{}]*\})/.exec(head);
+      if (m) found = JSON.parse(m[1]!) as Record<string, number>;
+      if (m || head.length > 256 * 1024) throw new StopReading();
+    });
+  } catch (err) {
+    if (!(err instanceof StopReading)) return null;
+  }
+  return found;
+}
+
 const WS = new Set([0x20, 0x0a, 0x0d, 0x09]);
 /**
  * Parses the backup JSON without building one huge string: top-level arrays (and the arrays under `tables`) are
@@ -432,6 +459,12 @@ export async function writeBackup(store: Store, dir = backupDir(), now = new Dat
     let readBytes = 0;
     await scanBackupFile(tmp, (c) => { check.update(c); readBytes += c.length; });
     if (readBytes !== written.plainBytes || check.digest('hex') !== written.sha256) throw new Error('Backup content digest did not match when read back');
+    // Names carry the minute: a restart loop on a lost store would otherwise write an empty backup over a good one
+    const target = path.join(dir, name);
+    const existing = await fs.stat(target).catch(() => null);
+    if (existing?.isFile() && shrank({ size: written.size, counts: data.counts }, { size: existing.size, counts: await readBackupCounts(target) })) {
+      throw new Error(`not written: ${name} from the same minute holds much more; the store may have lost data`);
+    }
     await fs.rename(tmp, path.join(dir, name));
     return { name, size: written.size, at: backupTime(name)!, counts: data.counts, episodeBodies: data.episodeBodies ?? null, plainBytes: written.plainBytes };
   } catch (err) {
@@ -456,19 +489,66 @@ export async function listBackups(dir = backupDir()): Promise<BackupFile[]> {
   return out.sort((a, b) => b.at.localeCompare(a.at) || b.name.localeCompare(a.name));
 }
 
+/** How long an older backup that holds much more than the newest ones is held back from deletion */
+export const GUARD_DAYS = 30;
+
+/** What the owner put in: entries, documents and vault records */
+const ownRows = (c: Record<string, number>): number => (c.memories ?? 0) + (c.knowledge ?? 0) + (c.vault ?? 0);
+
 /**
- * Retention plan: only the newest `RETENTION.keep` (2) backups stay; the rest go on the delete list.
- * A backup is put in place only after it has been written and verified by reading it back, so the two
- * remaining files are always backups that can be opened.
+ * Whether the store behind `newer` looks as if it lost its data compared with `older`: less than half
+ * the rows, or no memory entries / vault records where there were some. Without row counts (a file
+ * that could not be read, the old format) the file size decides.
  */
-export function retentionPlan(files: BackupFile[]): { keep: string[]; remove: string[] } {
+export function shrank(newer: Pick<BackupFile, 'size' | 'counts'>, older: Pick<BackupFile, 'size' | 'counts'>): boolean {
+  const n = newer.counts, o = older.counts;
+  if (!n || !o) return newer.size * 2 < older.size;
+  return ownRows(n) * 2 < ownRows(o) || (!n.memories && !!o.memories) || (!n.vault && !!o.vault);
+}
+
+/**
+ * Retention plan: the newest `RETENTION.keep` (2) backups stay; the rest go on the delete list.
+ * A backup is put in place only after it has been written and verified by reading it back, so the
+ * remaining files are always backups that can be opened.
+ * One exception protects against a lost or emptied store: the server starts on the empty store and
+ * writes backups of it, which would push the good ones out after two runs. The newest older backup
+ * against which both kept ones have shrunk (see `shrank`) is therefore kept as well (`guarded`), for
+ * `GUARD_DAYS` days.
+ */
+export function retentionPlan(files: BackupFile[], now = Date.now()): { keep: string[]; remove: string[]; guarded: string | null } {
   const sorted = [...files].sort((a, b) => b.at.localeCompare(a.at) || b.name.localeCompare(a.name));
-  return { keep: sorted.slice(0, RETENTION.keep).map((f) => f.name), remove: sorted.slice(RETENTION.keep).map((f) => f.name) };
+  const newest = sorted.slice(0, RETENTION.keep);
+  const rest = sorted.slice(RETENTION.keep);
+  const guard = rest.find((f) => now - Date.parse(f.at) < GUARD_DAYS * DAY && newest.every((k) => shrank(k, f))) ?? null;
+  return {
+    keep: [...newest, ...(guard ? [guard] : [])].map((f) => f.name),
+    remove: rest.filter((f) => f !== guard).map((f) => f.name),
+    guarded: guard?.name ?? null,
+  };
+}
+
+/** The backups with their row counts read from each file (a handful of files: the newest two and what is about to go) */
+async function listBackupsWithCounts(dir: string): Promise<BackupFile[]> {
+  const files = await listBackups(dir);
+  if (files.length <= RETENTION.keep) return files;
+  return Promise.all(files.map(async (f) => ({ ...f, counts: await readBackupCounts(path.join(dir, f.name)) })));
+}
+
+/**
+ * The backup a restore should start from: the newest one, unless an older backup is being held back
+ * because the newest ones are of a store that lost its data (`guarded`); then that one.
+ */
+export async function suggestedBackup(dir = backupDir(), now = Date.now()): Promise<{ file: BackupFile; guarded: boolean } | null> {
+  const files = await listBackupsWithCounts(dir);
+  if (!files.length) return null;
+  const guarded = retentionPlan(files, now).guarded;
+  const file = files.find((f) => f.name === guarded) ?? files[0]!;
+  return { file, guarded: file.name === guarded };
 }
 
 /** Deletes old BACKUP files outside retention and half-written temp files older than an hour */
 export async function pruneBackups(dir = backupDir(), now = Date.now()): Promise<string[]> {
-  const plan = retentionPlan(await listBackups(dir));
+  const plan = retentionPlan(await listBackupsWithCounts(dir), now);
   const removed: string[] = [];
   for (const name of plan.remove) {
     if (!NAME.test(name)) continue;
@@ -491,7 +571,7 @@ export type RestoreReport = Record<'memories' | 'knowledge' | 'vault' | 'skillDe
 };
 
 /**
- * Restores a backup into a store (server-internal only; there is no MCP tool). By default an existing
+ * Restores a backup into a store (from the restore command only; there is no MCP tool). By default an existing
  * row is not overwritten and only missing ones are added; if `overwrite` is given explicitly, the version
  * in the backup is written. Audit rows are deduplicated by content fingerprint: Appwrite assigns a new id on
  * insert, so comparing ids would duplicate rows on a repeated restore.
@@ -666,6 +746,8 @@ export class BackupService {
           console.error(`[backup] old backups could not be cleaned up: ${err.message}`);
           return [] as string[];
         });
+        const guarded = retentionPlan(await listBackupsWithCounts(this.dir).catch(() => [])).guarded;
+        if (guarded) console.error(`[backup] !!! WARNING: ${guarded} is kept although it is older: it holds much more than the newest backups. If the store lost data, restore it (install.sh --restore ${guarded}); it is deleted ${GUARD_DAYS} days after it was taken.`);
         const counts = Object.entries(file.counts).map(([k, v]) => `${k} ${v}`).join(', ');
         console.log(`[backup] ${reason}: ${file.name} (${Math.round(file.size / 1024)} KB, ${Math.round(file.plainBytes / 1048576)} MB uncompressed, ${Math.round((Date.now() - started) / 1000)} s; ${counts})${removed.length ? ` · ${removed.length} old backups deleted` : ''}`);
         const b = file.episodeBodies;

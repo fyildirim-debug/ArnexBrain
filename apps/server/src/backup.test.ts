@@ -242,6 +242,75 @@ describe('in-app local backup', () => {
     expect(left.filter((n) => n.endsWith('.json.gz.enc')).sort()).toEqual([...plan.keep].sort());
   });
 
+  it('retention keeps the last backup that is much larger than the newest ones (the store shrank), for 30 days', async () => {
+    const { retentionPlan, backupName } = await import('./backup.js');
+    const now = Date.parse('2026-09-24T12:00:00Z');
+    const f = (hoursAgo: number, size: number) => {
+      const name = backupName(new Date(now - hoursAgo * 3_600_000));
+      return { name, size, at: `${name.slice(6, 10)}-${name.slice(10, 12)}-${name.slice(12, 14)}T${name.slice(15, 17)}:${name.slice(17, 19)}:00.000Z` };
+    };
+    // The store was lost: the two newest backups are tiny, the older ones hold the data
+    const lost = [f(1, 800), f(2, 790), f(26, 90_000), f(50, 88_000), f(74, 87_000)];
+    const plan = retentionPlan(lost, now);
+    expect(plan.keep).toEqual([lost[0]!.name, lost[1]!.name, lost[2]!.name]);
+    expect(plan.guarded).toBe(lost[2]!.name);
+    expect(plan.remove).toEqual([lost[3]!.name, lost[4]!.name]);
+    // Normal growth or a small change: nothing extra is kept
+    const normal = retentionPlan([f(1, 90_000), f(25, 88_000), f(49, 87_000), f(73, 120_000)], now);
+    expect(normal.guarded).toBeNull();
+    expect(normal.keep).toHaveLength(2);
+    // After 30 days the large backup is no longer held back
+    expect(retentionPlan([f(1, 800), f(25, 790), f(31 * 24, 90_000)], now).guarded).toBeNull();
+  });
+
+  it('retention compares row counts: backups of an emptied store do not push out the last good one, even when the files are of similar size', async () => {
+    const { writeBackup, pruneBackups, listBackups, readBackupCounts, readBackup, shrank } = await import('./backup.js');
+    const { FileStore } = await import('./store/file.js');
+    const { store } = await filled('guard-source');
+    const out = path.join(dir, 'backups-guard');
+    const t0 = Date.parse('2026-09-20T10:00:00Z');
+    const good1 = await writeBackup(store, out, new Date(t0));
+    const good2 = await writeBackup(store, out, new Date(t0 + 86_400_000));
+    expect(await readBackupCounts(path.join(out, good2.name))).toMatchObject({ memories: 2, vault: 1, knowledge: 1 });
+    expect(await readBackupCounts(path.join(out, 'missing.enc'))).toBeNull();
+    // The store is lost: every start writes a backup of the empty one
+    const empty = new FileStore(path.join(dir, 'guard-empty.json'));
+    await empty.init();
+    for (let d = 2; d <= 5; d++) {
+      await writeBackup(empty, out, new Date(t0 + d * 86_400_000));
+      await pruneBackups(out, t0 + d * 86_400_000);
+    }
+    const left = (await listBackups(out)).map((f) => f.name);
+    expect(left).toHaveLength(3);
+    expect(left).toContain(good2.name);
+    expect(left).not.toContain(good1.name);
+    expect((await readBackup(path.join(out, good2.name))).memories).toHaveLength(2);
+    // Once the data is back (restore) the newest backups are no smaller and the old one goes as usual
+    await writeBackup(store, out, new Date(t0 + 6 * 86_400_000));
+    await writeBackup(store, out, new Date(t0 + 7 * 86_400_000));
+    await pruneBackups(out, t0 + 7 * 86_400_000);
+    expect((await listBackups(out)).map((f) => f.name)).not.toContain(good2.name);
+    // An emptied vault or memory counts as a loss even when the total barely moves
+    expect(shrank({ size: 10, counts: { memories: 0, knowledge: 9, vault: 3 } }, { size: 10, counts: { memories: 1, knowledge: 9, vault: 3 } })).toBe(true);
+    expect(shrank({ size: 10, counts: { memories: 40, knowledge: 9, vault: 3 } }, { size: 10, counts: { memories: 43, knowledge: 9, vault: 3 } })).toBe(false);
+  });
+
+  it('a backup taken in the same minute does not replace one that is much larger', async () => {
+    const { writeBackup, readBackup } = await import('./backup.js');
+    const { FileStore } = await import('./store/file.js');
+    const { store } = await filled('same-minute');
+    const out = path.join(dir, 'backups-same-minute');
+    const at = new Date('2026-09-24T15:04:10Z');
+    const good = await writeBackup(store, out, at);
+    const empty = new FileStore(path.join(dir, 'same-minute-empty.json'));
+    await empty.init();
+    await expect(writeBackup(empty, out, new Date('2026-09-24T15:04:50Z'))).rejects.toThrow(/holds much more/);
+    expect(fs.readdirSync(out)).toEqual([good.name]);
+    expect((await readBackup(path.join(out, good.name))).memories).toHaveLength(2);
+    // A backup of similar size in the same minute replaces the earlier one as before
+    await expect(writeBackup(store, out, new Date('2026-09-24T15:04:55Z'))).resolves.toMatchObject({ name: good.name });
+  });
+
   it('a failed backup does not stop the server, is logged loudly and shows up in the status; the next success clears the warning', async () => {
     const { BackupService, backupLine } = await import('./backup.js');
     const { store } = await filled('failing');

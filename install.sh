@@ -33,6 +33,8 @@ PORT="8787"
 SWAP=""          # on | off
 OWNER_NAME=""
 UTC_OFFSET=""
+RESTORE_FILE=""
+OVERWRITE=0
 
 # ---------- output helpers ----------
 if [ -t 1 ]; then B=$'\033[1m'; D=$'\033[2m'; G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; C=$'\033[36m'; N=$'\033[0m'; else B=""; D=""; G=""; Y=""; R=""; C=""; N=""; fi
@@ -73,6 +75,10 @@ Usage: install.sh [options]
   Other
       --update              Pull the latest version and rebuild an existing install
       --status              Show container state and health
+      --backups             List the local backups
+      --restore [NAME]      Restore a backup (default: the newest): stops the server, adds the
+                            rows that are missing and starts it again
+      --overwrite           With --restore: write the backup over rows that already exist
       --dry-run             Print the plan and the .env that would be written; change nothing
   -h, --help
 
@@ -105,6 +111,9 @@ while [ $# -gt 0 ]; do
     --appwrite-key) APPWRITE_API_KEY="${2:?}"; shift ;;
     --update) ACTION="update" ;;
     --status) ACTION="status" ;;
+    --backups) ACTION="backups" ;;
+    --restore) ACTION="restore"; case "${2:-}" in ""|-*) ;; *) RESTORE_FILE="$2"; shift ;; esac ;;
+    --overwrite) OVERWRITE=1 ;;
     --dry-run) DRY=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1 (see --help)" ;;
@@ -208,6 +217,39 @@ if [ "$ACTION" = update ]; then
   grep -q '^ARNEX_TLS=on' .env && PROFILE=(--profile tls)
   run compose "${PROFILE[@]}" up -d --build
   ok "updated"
+  exit 0
+fi
+
+# ---------- backups / restore ----------
+if [ "$ACTION" = backups ] || [ "$ACTION" = restore ]; then
+  [ -f "$INSTALL_DIR/.env" ] || die "no install found in $INSTALL_DIR (use --dir)"
+  cd "$INSTALL_DIR"
+  # A one-off container of the same image with the same .env and volumes; -T: no terminal needed
+  restore_cli() { compose run --rm --no-deps -T arnexbrain node apps/server/dist/cli/restore.js "$@"; }
+  if [ "$ACTION" = backups ]; then restore_cli --list; exit 0; fi
+
+  step "Restoring a backup into $INSTALL_DIR"
+  RARGS=()
+  [ -n "$RESTORE_FILE" ] && RARGS+=(--file "$RESTORE_FILE")
+  restore_cli --check "${RARGS[@]}" || die "the backup could not be read (after an old install, run --update first)"
+  [ "$OVERWRITE" = 1 ] && RARGS+=(--overwrite)
+  if [ "$OVERWRITE" = 1 ]; then warn "rows that already exist will be overwritten with the version in the backup"
+  else say "  Rows that already exist are kept; only missing ones are added."; fi
+  GO="on"
+  if [ "$YES" = 0 ]; then
+    [ -n "$TTY" ] || die "no terminal to ask on; run with --yes to restore without a question"
+    ask_onoff GO "Stop the server and restore this backup?" off
+  fi
+  [ "$GO" = on ] || { say "  Nothing was changed."; exit 0; }
+  PROFILE=()
+  grep -q '^ARNEX_TLS=on' .env && PROFILE=(--profile tls)
+  # The server keeps the file store in memory: it has to be down while the store is rewritten
+  run compose stop arnexbrain
+  RC=0
+  run restore_cli --yes "${RARGS[@]}" || RC=$?
+  run compose "${PROFILE[@]}" up -d
+  [ "$RC" = 0 ] || die "the restore failed (exit $RC); the server was started again with the data it had"
+  ok "restored; the server is starting"
   exit 0
 fi
 
@@ -506,3 +548,4 @@ say "   3. Add $PUBLIC_URL/mcp as a custom connector in your AI client and appro
 [ "$TLS" = off ] && say "" && warn "plain HTTP: fine for a private network or a tunnel; remote MCP clients need HTTPS (re-run with --domain)."
 say ""
 say "  Update later: $INSTALL_DIR/install.sh --update     Status: $INSTALL_DIR/install.sh --status"
+say "  Backups: $INSTALL_DIR/install.sh --backups     Restore one: $INSTALL_DIR/install.sh --restore"
