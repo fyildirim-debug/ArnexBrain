@@ -24,3 +24,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # A new Node major is a deliberate change (CI, engines and the image move together), not a
+    # routine bump
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
