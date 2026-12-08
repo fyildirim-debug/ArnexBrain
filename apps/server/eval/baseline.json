@@ -1,0 +1,41 @@
+{
+  "note": "Baseline of the evaluation gate (2026-12-08). The measured values are recorded as they are; the gate applies the tolerance: a percentage may drop by 1 point and MRR by 0.01, a larger drop stops the PR. lexical is measured in CI on every PR; semantic only when the embedding model can be loaded (locally or in the image; measured here with bge-m3, q8). Raise the values when the measurement improves. lexicalHints/semanticHints: the same questions with the search hints in eval/memory-hints.json. route: 42 tools (knowledge, vault, image, web and the example script skill), 155 requests.",
+  "tolerance": {
+    "pct": 1.0,
+    "ratio": 0.01
+  },
+  "memory": {
+    "lexical": {
+      "recall5": 90.4,
+      "mrr": 0.867,
+      "inContext": 91.2
+    },
+    "semantic": {
+      "recall5": 97.4,
+      "mrr": 0.928,
+      "inContext": 99.1
+    },
+    "lexicalHints": {
+      "recall5": 99.1,
+      "mrr": 0.962,
+      "inContext": 99.1
+    },
+    "semanticHints": {
+      "recall5": 99.1,
+      "mrr": 0.978,
+      "inContext": 100.0
+    }
+  },
+  "route": {
+    "lexical": {
+      "top1": 69.0,
+      "top5": 91.0,
+      "clearAccuracy": 100
+    },
+    "semantic": {
+      "top1": 74.8,
+      "top5": 92.9,
+      "clearAccuracy": 100
+    }
+  }
+}

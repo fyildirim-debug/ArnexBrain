@@ -1,0 +1,125 @@
+{
+  "name": "example",
+  "title": "Example notes",
+  "description": "Example script skill: a tiny local note list. Shows how a Python script becomes typed MCP tools (flags, repeated flags, booleans, read-only and destructive tools). Copy this folder to build your own skill.",
+  "instructions": "This is a demo skill. Notes are stored in a JSON file in the skill's runtime folder on the server; they are not part of the memory. Use `example_add` to add, `example_list` and `example_search` to read, `example_delete` to remove.",
+  "entry": "scripts/notes.py",
+  "secrets": [],
+  "links": {},
+  "tools": [
+    {
+      "name": "list",
+      "description": "Lists the stored notes, newest first.",
+      "keywords": ["list notes", "show my notes", "notları listele"],
+      "params": {
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of notes (default 20)",
+          "required": false
+        },
+        "tag": {
+          "type": "string",
+          "description": "Only notes with this tag",
+          "required": false
+        }
+      },
+      "args": [
+        "list",
+        {
+          "flag": "--limit",
+          "param": "limit"
+        },
+        {
+          "flag": "--tag",
+          "param": "tag"
+        }
+      ],
+      "readOnly": true
+    },
+    {
+      "name": "search",
+      "description": "Finds notes whose text contains the query (case-insensitive).",
+      "keywords": ["search notes", "find a note", "notlarda ara"],
+      "params": {
+        "query": {
+          "type": "string",
+          "description": "Text to look for",
+          "required": true
+        },
+        "limit": {
+          "type": "integer",
+          "description": "Maximum number of results (default 20)",
+          "required": false
+        }
+      },
+      "args": [
+        "search",
+        {
+          "flag": "--limit",
+          "param": "limit"
+        },
+        "--",
+        {
+          "param": "query"
+        }
+      ],
+      "readOnly": true
+    },
+    {
+      "name": "add",
+      "description": "Adds a note. Tags are optional; a pinned note is listed first.",
+      "keywords": ["add a note", "save this note", "not ekle"],
+      "params": {
+        "text": {
+          "type": "string",
+          "description": "Note text (up to 2000 characters)",
+          "required": true
+        },
+        "tags": {
+          "type": "array",
+          "description": "Tags, one per element",
+          "required": false
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Keep this note at the top of the list",
+          "required": false
+        }
+      },
+      "args": [
+        "add",
+        {
+          "repeat": "--tag",
+          "param": "tags"
+        },
+        {
+          "flagIf": "--pinned",
+          "param": "pinned"
+        },
+        "--",
+        {
+          "param": "text"
+        }
+      ]
+    },
+    {
+      "name": "delete",
+      "description": "Deletes a note by id. This cannot be undone.",
+      "keywords": ["delete a note", "remove this note", "notu sil"],
+      "params": {
+        "id": {
+          "type": "string",
+          "description": "Note id (from list or search)",
+          "required": true
+        }
+      },
+      "args": [
+        "delete",
+        {
+          "param": "id"
+        }
+      ],
+      "destructive": true
+    }
+  ]
+}

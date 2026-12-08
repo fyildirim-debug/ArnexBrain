@@ -1,0 +1,13 @@
+# Automatic HTTPS for ARNEX_DOMAIN (Let's Encrypt). The domain's A/AAAA record must point at
+# this host and ports 80 and 443 must be reachable.
+{$ARNEX_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy arnexbrain:8787 {
+		# The server's rate limiter reads the client address from this header.
+		header_up X-Real-IP {remote_host}
+		# Image generation and long tool calls can take minutes.
+		transport http {
+			read_timeout 10m
+		}
+	}
+}

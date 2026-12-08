@@ -1,0 +1,45 @@
+# ArnexBrain. Settings come from .env (copy .env.example, or run ./install.sh).
+#
+#   docker compose up -d --build                  # server only, on 127.0.0.1:8787
+#   docker compose --profile tls up -d --build    # plus Caddy with automatic HTTPS for ARNEX_DOMAIN
+services:
+  arnexbrain:
+    build:
+      context: .
+      args:
+        EMBED_MODELS: ${ARNEX_BUILD_EMBED_MODELS-Xenova/bge-m3 Xenova/multilingual-e5-small}
+        WITH_CODEX: ${ARNEX_BUILD_CODEX:-1}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      # The container always listens on 8787; ARNEX_HOST_PORT chooses the port on the host.
+      PORT: 8787
+    # Bound to this machine by default: outside traffic should arrive through a reverse proxy.
+    # If 8787 is opened to the world directly, rate limiting falls back to the socket address.
+    ports:
+      - "${ARNEX_BIND:-127.0.0.1}:${ARNEX_HOST_PORT:-8787}:8787"
+    volumes:
+      - arnexbrain-data:/app/data
+      - arnexbrain-runtime:/app/runtime
+
+  caddy:
+    profiles: [tls]
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [arnexbrain]
+    environment:
+      ARNEX_DOMAIN: ${ARNEX_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  arnexbrain-data:
+  arnexbrain-runtime:
+  caddy-data:
+  caddy-config:

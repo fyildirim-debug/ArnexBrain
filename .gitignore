@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+data/
+runtime/
+*.log
+.DS_Store
+# skill runtime artefacts — never commit credentials
+skills/*/scripts/config.json
+skills/*/scripts/session.txt
+skills/*/scripts/__pycache__/

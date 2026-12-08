@@ -1,0 +1,47 @@
+# Quality gate: on every pull request and every push to main, type checks, the test suite in
+# both storage modes, and the retrieval thresholds (eval/baseline.json). The embedding model is
+# not downloaded in CI: the hybrid arm is measured locally and in the image, here only the
+# lexical arm has to pass the gate.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ARNEX_SEMANTIC: 'off'
+      ARNEX_GUARD: 'off'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Type check
+        run: pnpm typecheck
+      - name: Tests (default storage)
+        run: pnpm --filter @arnexbrain/server test
+      - name: Tests (storage v3)
+        run: pnpm --filter @arnexbrain/server test:v3
+      - name: Panel tests
+        run: pnpm --filter @arnexbrain/web test
+      - name: Memory retrieval gate
+        run: pnpm --filter @arnexbrain/server memory:eval --gate
+      - name: Tool router gate
+        run: pnpm --filter @arnexbrain/server route:eval --gate
+      - name: Installer syntax
+        run: bash -n install.sh && bash install.sh --dry-run --yes --no-domain
