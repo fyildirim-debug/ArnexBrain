@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmTemp } from './test/tmp.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-e2e-'));
-process.env.ARNEX_STORE = 'file';
 process.env.ARNEX_MASTER_KEY = 'test-master-key-test-master-key-0123456789';
 process.env.PUBLIC_URL = 'http://localhost:9999';
 process.env.SKILLS_DIR = path.join(tmp, 'skills');

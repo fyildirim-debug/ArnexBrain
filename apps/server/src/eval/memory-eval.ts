@@ -1,6 +1,6 @@
 /**
  * Memory retrieval measurement: synthetic data. The ~60 facts in eval/memory-cases.json are written to a
- * temporary FileStore; the questions are measured first with lexical search only (BM25, Turkish-aware
+ * temporary SqliteStore; the questions are measured first with lexical search only (BM25, Turkish-aware
  * analyzer), then, if the semantic model can be loaded, with hybrid search (e5 + BM25, weighted RRF).
  * No model calls, no live data, and nothing is written to the store or to runtime/.
  *
@@ -18,7 +18,7 @@ interface Fact { key: string; text: string; category: string; project: string | 
 interface Case { q: string; keys: string[]; kind: string }
 
 const { config } = await import('../config.js');
-const { FileStore } = await import('../store/file.js');
+const { SqliteStore } = await import('../store/sqlite.js');
 const { MemoryService } = await import('../memory/service.js');
 const { measure } = await import('../memory/eval.js');
 const { semanticEnabled } = await import('../memory/vector.js');
@@ -27,7 +27,7 @@ const { checkGate, loadBaseline, reportGate } = await import('./gate.js');
 const file = path.join(config.serverRoot, 'eval', 'memory-cases.json');
 const data = JSON.parse(fs.readFileSync(file, 'utf8')) as { version: string; facts: Fact[]; cases: Case[] };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-mem-eval-'));
-const store = new FileStore(path.join(dir, 'store.json'));
+const store = new SqliteStore(path.join(dir, 'store.db'));
 await store.init();
 // Vectors are not written to disk: the measurement does not touch the live cache
 const memory = new MemoryService(store, { vectorPath: null });

@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeAppwrite } from '../test/fake-appwrite.js';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { RowStoreError, W, type RowStore } from '../store/rows.js';
 import { MEMORIES_TABLE, MEMORIES_V3_COLUMNS, V3, V3_TABLES } from '../store/schema.js';
 import type { Store } from '../store/types.js';
@@ -24,12 +23,11 @@ afterEach(() => {
 });
 
 const kinds: Array<[string, () => Promise<Store>]> = [
-  ['FileStore', async () => {
-    const s = new FileStore(path.join(dir, `e-${Math.random().toString(36).slice(2)}.json`));
+  ['SqliteStore', async () => {
+    const s = new SqliteStore(path.join(dir, `e-${Math.random().toString(36).slice(2)}.db`));
     await s.init();
     return s;
   }],
-  ['AppwriteStore (fake REST)', async () => fakeAppwrite().store()],
 ];
 
 async function ready(store: Store): Promise<void> {
@@ -182,7 +180,7 @@ describe.each(kinds)('model ledger retention (%s)', (_name, make) => {
 
 describe('v3 active services', () => {
   const setup = async (name: string) => {
-    const store = new FileStore(path.join(dir, `${name}.json`));
+    const store = new SqliteStore(path.join(dir, `${name}.db`));
     await store.init();
     const storage = attachStorage(store, new StorageV3(store, { quiet: true }));
     expect(await storage.activate()).toBe(true);

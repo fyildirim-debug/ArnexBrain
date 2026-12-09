@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { decrypt, encrypt } from '../crypto.js';
 import { packJson, unpackJson, type ColumnDrift, type Filter, type RowQuery, type RowStore, type SchemaReport, type StoredRow } from '../store/rows.js';
 import { MEMORIES_TABLE, MEMORIES_V3_COLUMNS, V3, V3_TABLES, varcharSize, type ColumnSpec, type TableSpec } from '../store/schema.js';
-import { schemaLine } from '../store/schema-ensure.js';
+import { schemaLine } from '../store/schema-line.js';
 import type { Store } from '../store/types.js';
 import { AliasRepo } from './aliases.js';
 import { EdgeRepo } from './edges.js';
@@ -91,14 +91,10 @@ export interface StorageOptions {
   quiet?: boolean;
   /** How long writes wait for activation in the boot window at most (default 60 s) */
   bootWaitMs?: number;
-  /** Retry delays when schema setup times out (Appwrite is still setting up the columns) */
-  schemaRetryMs?: number[];
 }
 
 /** How long writes wait for activation in the boot window */
 export const BOOT_WAIT_MS = 60_000;
-/** If schema setup times out, retry in the same process (1, 2, 4, 8, 15, 15 min) */
-export const SCHEMA_RETRY_MS = [60_000, 120_000, 240_000, 480_000, 900_000, 900_000];
 
 export class StorageV3 {
   readonly writerId: string;
@@ -125,8 +121,6 @@ export class StorageV3 {
   /** Boot window: resolves when boot() finishes activation (true: v3 is active) */
   private bootGate: { promise: Promise<boolean>; resolve: (ok: boolean) => void; installed: Promise<boolean> } | null = null;
   private bootWaitWarned = false;
-  private schemaRetries = 0;
-  private schemaRetryTimer: NodeJS.Timeout | null = null;
   private readonly onActivate: Array<() => Promise<void>> = [];
   readonly log: (line: string) => void;
 
@@ -265,8 +259,7 @@ export class StorageV3 {
   /**
    * Boot (index.ts): called after the boot backup finishes. Schema is set up, v3 activates; writes
    * waiting in the boot window continue at once (without waiting for the migration). `backupOk`: whether this boot's backup
-   * succeeded (for the migration gate). If schema setup timed out (on first setup Appwrite sets up ~120
-   * columns in the background) it is retried in the same process a few minutes later, resuming where it stopped.
+   * succeeded (for the migration gate).
    */
   async boot(opts: { backupOk: boolean }): Promise<boolean> {
     this.bootBackupOk = opts.backupOk;
@@ -276,10 +269,7 @@ export class StorageV3 {
     } finally {
       this.settleBoot(ok);
     }
-    if (!ok) {
-      this.scheduleSchemaRetry(opts);
-      return false;
-    }
+    if (!ok) return false;
     if (!(await this.lock.acquire().catch(() => false))) {
       const st = await this.lock.status();
       this.log(`[memory-ai] brain lock is held by another process (owner ${st.owner ?? '-'}, until ${st.leaseUntil ?? '-'}): this process does not run brain jobs`);
@@ -287,24 +277,6 @@ export class StorageV3 {
     // Migration: resumes if interrupted; otherwise dry run and gate (clean on a previous boot / 12 hours, backup, hold)
     await this.migrator().boot().catch((err: Error) => this.log(`[storage] !!! migration v3 failed (${err.message}): legacy blobs keep being read`));
     return true;
-  }
-
-  /** If the schema is still being set up (timeout, 504) retries in the same process; setup resumes where it stopped */
-  private scheduleSchemaRetry(opts: { backupOk: boolean }): void {
-    const delays = this.opts.schemaRetryMs ?? SCHEMA_RETRY_MS;
-    if (!this.schema || this.schema.ok || !/^504 /.test(this.schema.error ?? '') || this.schemaRetryTimer) return;
-    const delay = delays[this.schemaRetries];
-    if (delay === undefined) {
-      this.log('[storage] !!! schema v3 still not ready: retries are over; resumes where it stopped on the next boot (the legacy path continues)');
-      return;
-    }
-    this.schemaRetries++;
-    this.log(`[storage] schema v3 setup will be retried in ${Math.round(delay / 60_000) || 1} min, resuming where it stopped (attempt ${this.schemaRetries}/${delays.length})`);
-    this.schemaRetryTimer = setTimeout(() => {
-      this.schemaRetryTimer = null;
-      void this.boot(opts).catch((err: Error) => this.log(`[storage] !!! v3 boot failed: ${err.message}`));
-    }, delay);
-    this.schemaRetryTimer.unref?.();
   }
 
   private migratorInstance: Migrator | null = null;

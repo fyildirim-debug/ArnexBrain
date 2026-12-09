@@ -101,11 +101,11 @@ describe('knowledge_search and memory_ask', () => {
   let knowledge: import('./service.js').KnowledgeService;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-knowledge-chunks-'));
   beforeAll(async () => {
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { KnowledgeService } = await import('./service.js');
     const { MemoryService } = await import('../memory/service.js');
     const { knowledgeSkill } = await import('./skill.js');
-    const store = new FileStore(path.join(dir, 's.json'));
+    const store = new SqliteStore(path.join(dir, 's.db'));
     await store.init();
     const memory = new MemoryService(store);
     knowledge = new KnowledgeService(store, memory);

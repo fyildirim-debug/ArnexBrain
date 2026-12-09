@@ -7,15 +7,15 @@ import { rmTemp } from '../test/tmp.js';
 process.env.ARNEX_MASTER_KEY ??= 'test-master-key-test-master-key-0123456789';
 
 let vault: import('./service.js').VaultService;
-let store: import('../store/file.js').FileStore;
+let store: import('../store/sqlite.js').SqliteStore;
 let skill: import('../skills/registry.js').BuiltinSkill;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-vault-'));
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { VaultService } = await import('./service.js');
   const { vaultSkill } = await import('./skill.js');
-  store = new FileStore(path.join(dir, 's.json'));
+  store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   vault = new VaultService(store);
   skill = vaultSkill(vault);

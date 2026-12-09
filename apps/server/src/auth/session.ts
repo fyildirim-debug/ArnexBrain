@@ -2,7 +2,6 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { config } from '../config.js';
 import { decrypt, encrypt, safeEqual } from '../crypto.js';
-import { AppwriteRest } from '../appwrite/rest.js';
 
 export interface PanelUser {
   id: string;
@@ -22,10 +21,9 @@ export const SESSION_COOKIE = SECURE_COOKIES ? '__Host-arnex_session' : 'arnex_s
 const LEGACY_COOKIE = 'arnex_session';
 /** Payload version of the new format; a v2 payload arriving under the old name is rejected (no session fixation with a planted cookie) */
 const PAYLOAD_VERSION = 2;
-const api = new AppwriteRest();
 
 interface SessionPayload {
-  /** Appwrite session secret or 'local' */
+  /** always 'local': the session lives in the cookie alone */
   s: string;
   u: PanelUser;
   exp: number;
@@ -33,12 +31,8 @@ interface SessionPayload {
   v?: number;
 }
 
-/** Keep verified sessions in memory for a short time, so not every panel request goes to Appwrite */
+/** Sessions already decrypted and checked, kept for a short time */
 const cache = new Map<string, { user: PanelUser; until: number; v: number | undefined }>();
-
-function emailAllowed(email: string): boolean {
-  return config.allowedEmails.length === 0 || config.allowedEmails.includes(email.toLowerCase());
-}
 
 export class AuthError extends Error {}
 
@@ -75,31 +69,15 @@ function parsePayload(raw: string): SessionPayload | null {
   return { s: o.s, exp: o.exp, v: typeof o.v === 'number' ? o.v : undefined, u: { id: u.id, email: u.email, name: typeof u.name === 'string' ? u.name : u.email } };
 }
 
-/** Login with email + password. With the Appwrite store it uses the Appwrite Account, with the file store the local admin. */
+/** Login with the admin email and password of this install */
 export async function login(c: Context, email: string, password: string): Promise<PanelUser> {
-  let user: PanelUser;
-  let secret: string;
-  if (config.store === 'appwrite') {
-    if (!emailAllowed(email)) throw new AuthError('This account is not allowed to access the panel');
-    let session;
-    try {
-      session = await api.createEmailSession(email, password);
-    } catch {
-      throw new AuthError('Wrong email or password');
-    }
-    const account = await api.getAccount(session.secret);
-    user = { id: account.$id, email: account.email, name: account.name || account.email };
-    secret = session.secret;
-  } else {
-    const { email: adminEmail, password: adminPass } = config.localAdmin;
-    if (!adminEmail || !adminPass) throw new AuthError('ARNEX_LOCAL_ADMIN_EMAIL / ARNEX_LOCAL_ADMIN_PASSWORD are not set');
-    if (!(safeEqual(email.toLowerCase(), adminEmail.toLowerCase()) && safeEqual(password, adminPass))) {
-      throw new AuthError('Wrong email or password');
-    }
-    user = { id: 'local-admin', email: adminEmail, name: 'Local admin' };
-    secret = 'local';
+  const { email: adminEmail, password: adminPass } = config.localAdmin;
+  if (!adminEmail || !adminPass) throw new AuthError('ARNEX_LOCAL_ADMIN_EMAIL / ARNEX_LOCAL_ADMIN_PASSWORD are not set');
+  if (!(safeEqual(email.toLowerCase(), adminEmail.toLowerCase()) && safeEqual(password, adminPass))) {
+    throw new AuthError('Wrong email or password');
   }
-  const payload: SessionPayload = { s: secret, u: user, exp: Date.now() + config.sessionTtlSec * 1000, v: PAYLOAD_VERSION };
+  const user: PanelUser = { id: 'local-admin', email: adminEmail, name: 'Local admin' };
+  const payload: SessionPayload = { s: 'local', u: user, exp: Date.now() + config.sessionTtlSec * 1000, v: PAYLOAD_VERSION };
   writeSessionCookie(c, encrypt(JSON.stringify(payload)), config.sessionTtlSec);
   dropLegacyCookie(c);
   return user;
@@ -107,11 +85,7 @@ export async function login(c: Context, email: string, password: string): Promis
 
 export async function logout(c: Context): Promise<void> {
   const found = sessionCookie(c);
-  if (found) {
-    cache.delete(found.raw);
-    const p = parsePayload(found.raw);
-    if (p && p.s !== 'local') await api.deleteSession(p.s);
-  }
+  if (found) cache.delete(found.raw);
   deleteCookie(c, SESSION_COOKIE, { path: '/', secure: SECURE_COOKIES });
   dropLegacyCookie(c);
 }
@@ -130,15 +104,8 @@ export async function currentUser(c: Context): Promise<PanelUser | null> {
   if (!p || p.exp < Date.now()) return null;
   // A new-version payload can only arrive under the new name; if it is under the old name it was planted from outside
   if (legacy && p.v === PAYLOAD_VERSION) return null;
-  if (p.s !== 'local') {
-    try {
-      const account = await api.getAccount(p.s);
-      if (!emailAllowed(account.email)) return null;
-      p.u = { id: account.$id, email: account.email, name: account.name || account.email };
-    } catch {
-      return null;
-    }
-  }
+  // A cookie from an install that signed in through another account service is not a session here
+  if (p.s !== 'local') return null;
   if (legacy) {
     // Transition: move the same value to the new name (so the CSRF context does not change) and delete the old one
     writeSessionCookie(c, raw, Math.max(1, Math.floor((p.exp - Date.now()) / 1000)));

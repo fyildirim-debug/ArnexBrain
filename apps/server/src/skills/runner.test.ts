@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../config.js';
 import { REDACTED } from '../redact.js';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { manifestSchema, type ArgPart } from './manifest.js';
 import type { Skill } from './registry.js';
 import { SkillRunError, SkillRunner, expandArgs, renderTemplate, safeSlice } from './runner.js';
@@ -134,7 +134,7 @@ describe('running a script skill', () => {
         '    print(json.dumps({"total": 900, "items": [{"username": "user%d" % i, "password": "Sup3rS3cret!Pass%04d" % i} for i in range(900)]}, indent=2))',
       ].join('\n'),
     );
-    const store = new FileStore(path.join(dir, 's.json'));
+    const store = new SqliteStore(path.join(dir, 's.db'));
     await store.init();
     runner = new SkillRunner(store);
     const manifest = manifestSchema.parse({

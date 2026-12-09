@@ -101,7 +101,7 @@ export function verifyPkce(verifier: string, challenge: string, method: string):
   return false;
 }
 
-/** An Appwrite row id is limited to 36 characters — deterministic shortening */
+/** A row id is limited to 36 characters — deterministic shortening */
 export function rowId(...parts: string[]): string {
   return createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 32);
 }

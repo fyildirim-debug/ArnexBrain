@@ -27,7 +27,5 @@ and credit in the fix unless you prefer otherwise.
 - Keep `ARNEX_MASTER_KEY` secret and backed up. Anyone who has it and the data volume can read
   everything.
 - Serve the instance over HTTPS when it is reachable from the internet.
-- With the Appwrite store, set `ARNEX_ALLOWED_EMAILS`; otherwise every account of the Appwrite
-  project can sign in.
 - A connected AI client can use every tool of the skills you approved for it, including
   `vault_reveal` if you allowed the vault. Approve the vault only for clients you trust.

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import type { Store } from '../store/types.js';
 import { VaultService } from '../vault/service.js';
 import { MemoryService } from './service.js';
@@ -17,10 +17,10 @@ import { rmTemp } from '../test/tmp.js';
  * update also in today's text of the entry). Organize is not affected. When the same text arrives again
  * within 7 days the model is not called.
  */
-let dir: string, store: FileStore, memory: MemoryService, vault: VaultService;
+let dir: string, store: SqliteStore, memory: MemoryService, vault: VaultService;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-grounding-'));
-  store = new FileStore(path.join(dir, 'store.json'));
+  store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   memory = new MemoryService(store);
   vault = new VaultService(store);

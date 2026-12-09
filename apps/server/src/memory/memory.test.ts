@@ -17,11 +17,11 @@ const summaryRows = async (store: import('../store/types.js').Store, level: 'the
   : (await store.listSecrets(level === 'theme' ? 'memory-themes' : 'memory-areas')).length;
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { MemoryService } = await import('./service.js');
   const { KnowledgeService } = await import('../knowledge/service.js');
   const { knowledgeSkill } = await import('../knowledge/skill.js');
-  const store = new FileStore(path.join(dir, 's.json'));
+  const store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   memory = new MemoryService(store);
   skill = knowledgeSkill(new KnowledgeService(store, memory), memory);
@@ -159,9 +159,9 @@ describe('persistent memory', () => {
 
 describe('entry id, deduplication and cache', () => {
   async function fresh(name: string) {
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { MemoryService } = await import('./service.js');
-    const store = new FileStore(path.join(dir, `${name}.json`));
+    const store = new SqliteStore(path.join(dir, `${name}.db`));
     await store.init();
     return { store, memory: new MemoryService(store) };
   }

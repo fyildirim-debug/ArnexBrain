@@ -9,11 +9,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-restore-cli-'));
 afterAll(() => rmTemp(dir));
 
 async function setup(name: string, base = Date.parse('2026-09-23T10:00:00Z')) {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { MemoryService } = await import('../memory/service.js');
   const { VaultService } = await import('../vault/service.js');
   const { writeBackup } = await import('../backup.js');
-  const source = new FileStore(path.join(dir, `${name}-source.json`));
+  const source = new SqliteStore(path.join(dir, `${name}-source.db`));
   await source.init();
   await new MemoryService(source).save({ key: 'cli-fact', text: 'The Acme app runs on myserver.', project: 'Acme' });
   await new VaultService(source).create({ type: 'password', title: 'Cli login', fields: { username: 'jane', password: 'very-secret-password-42' } });
@@ -26,19 +26,18 @@ async function setup(name: string, base = Date.parse('2026-09-23T10:00:00Z')) {
   let opened = 0;
   const deps = {
     dir: backups,
-    storeKind: 'file' as const,
     out: (line: string) => void lines.push(line),
     confirm: async () => true,
     serverRunning: async () => false,
     openStore: async () => {
       opened++;
-      const s = new FileStore(targetFile);
+      const s = new SqliteStore(targetFile);
       await s.init();
       return s;
     },
   };
   const target = async () => {
-    const s = new FileStore(targetFile);
+    const s = new SqliteStore(targetFile);
     await s.init();
     return s;
   };
@@ -88,11 +87,11 @@ describe('restore command', () => {
   it('after the store was lost, the default is the last backup that still holds the data', async () => {
     const { restoreCli } = await import('./restore.js');
     const { writeBackup } = await import('../backup.js');
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     // Recent dates: a fuller backup is held back for 30 days
     const base = Date.now() - 5 * 86_400_000;
     const t = await setup('lost', base);
-    const empty = new FileStore(path.join(dir, 'lost-empty.json'));
+    const empty = new SqliteStore(path.join(dir, 'lost-empty.db'));
     await empty.init();
     await writeBackup(empty, t.backups, new Date(base + 2 * 86_400_000));
     await writeBackup(empty, t.backups, new Date(base + 3 * 86_400_000));

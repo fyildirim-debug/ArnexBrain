@@ -12,7 +12,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rmTemp } from '../test/tmp.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-oauth-'));
-process.env.ARNEX_STORE = 'file';
 process.env.ARNEX_MASTER_KEY = 'test-master-key-test-master-key-0123456789';
 process.env.PUBLIC_URL = 'https://mcp.example.test';
 process.env.SKILLS_DIR = path.join(tmp, 'skills');
@@ -45,7 +44,7 @@ const EVIL_CB = 'https://evil.example/cb';
 
 type Fetcher = { fetch: (req: Request) => Response | Promise<Response> };
 let app: Fetcher;
-let store: import('../store/file.js').FileStore;
+let store: import('../store/sqlite.js').SqliteStore;
 let clientId = '';
 let session = '';
 let ipSeq = 0;
@@ -94,7 +93,7 @@ beforeAll(async () => {
   const { MemoryService } = await import('../memory/service.js');
   const { KnowledgeService } = await import('../knowledge/service.js');
   const { knowledgeSkill } = await import('../knowledge/skill.js');
-  store = (await createStore()) as import('../store/file.js').FileStore;
+  store = (await createStore()) as import('../store/sqlite.js').SqliteStore;
   const vault = new VaultService(store);
   const memory = new MemoryService(store);
   const knowledge = new KnowledgeService(store, memory);
@@ -284,9 +283,9 @@ describe('token revocation and refresh', () => {
   }
 
   it('revoke and refresh reuse immediately drop the cached access token', async () => {
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { registerClient, revoke, exchangeToken, validateBearer } = await import('./service.js');
-    const s = new FileStore(path.join(tmp, 'revoke.json'));
+    const s = new SqliteStore(path.join(tmp, 'revoke.db'));
     await s.init();
     const { client } = await registerClient(s, { redirect_uris: [CLAUDE_CB], token_endpoint_auth_method: 'none' });
 
@@ -305,10 +304,10 @@ describe('token revocation and refresh', () => {
     expect(await validateBearer(s, b.access_token)).toBeNull();
   });
 
-  it('in the file store the same refresh token cannot be exchanged twice concurrently', async () => {
-    const { FileStore } = await import('../store/file.js');
+  it('the same refresh token cannot be exchanged twice concurrently', async () => {
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { registerClient, exchangeToken } = await import('./service.js');
-    const s = new FileStore(path.join(tmp, 'race.json'));
+    const s = new SqliteStore(path.join(tmp, 'race.db'));
     await s.init();
     const { client } = await registerClient(s, { redirect_uris: [CLAUDE_CB], token_endpoint_auth_method: 'none' });
     const p = await freshPair(s, client.clientId);
@@ -317,77 +316,6 @@ describe('token revocation and refresh', () => {
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
     expect(rejected.reason).toMatchObject({ code: 'invalid_grant' });
-  });
-
-  it('in the Appwrite store consumption has a single winner; the loser of the race does not drop the chain; revocation errors are not swallowed', async () => {
-    const { AppwriteStore } = await import('../store/appwrite.js');
-    const { AppwriteError } = await import('../appwrite/rest.js');
-    const { registerClient, exchangeToken, validateBearer } = await import('./service.js');
-
-    /** An in-memory fake that imitates the 404/409 behaviour of Appwrite TablesDB; every call waits one tick */
-    class FakeApi {
-      rows = new Map<string, Record<string, unknown>>();
-      failUpdates: number | null = null;
-      private tick = () => new Promise<void>((r) => setImmediate(r));
-      private view = (id: string, r: Record<string, unknown>) => ({ ...r, $id: id, $createdAt: '2026-01-01T00:00:00.000Z', $updatedAt: '2026-01-01T00:00:00.000Z' });
-      async getRow(t: string, id: string) {
-        await this.tick();
-        const r = this.rows.get(`${t}/${id}`);
-        return r ? this.view(id, r) : null;
-      }
-      async createRow(t: string, id: string, data: Record<string, unknown>) {
-        await this.tick();
-        if (this.rows.has(`${t}/${id}`)) throw new AppwriteError(409, 'row_already_exists', 'exists');
-        this.rows.set(`${t}/${id}`, { ...data });
-        return this.view(id, data);
-      }
-      async upsertRow(t: string, id: string, data: Record<string, unknown>) {
-        await this.tick();
-        this.rows.set(`${t}/${id}`, { ...(this.rows.get(`${t}/${id}`) ?? {}), ...data });
-        return this.view(id, data);
-      }
-      async updateRow(t: string, id: string, data: Record<string, unknown>) {
-        await this.tick();
-        if (this.failUpdates) throw new AppwriteError(this.failUpdates, 'general_error', 'broken');
-        const r = this.rows.get(`${t}/${id}`);
-        if (!r) throw new AppwriteError(404, 'row_not_found', 'missing');
-        Object.assign(r, data);
-        return this.view(id, r);
-      }
-      async deleteRow(t: string, id: string) {
-        await this.tick();
-        return this.rows.delete(`${t}/${id}`);
-      }
-      async allRows() {
-        return [...this.rows.entries()].filter(([k]) => k.startsWith('oauth_clients/')).map(([k, r]) => this.view(k.split('/')[1]!, r));
-      }
-    }
-    const fake = new FakeApi();
-    const s = new AppwriteStore(fake as unknown as import('../appwrite/rest.js').AppwriteRest);
-    const { client } = await registerClient(s, { redirect_uris: [CLAUDE_CB], token_endpoint_auth_method: 'none' });
-
-    // Store level: of two concurrent consumptions only one gets the row
-    const p = await freshPair(s, client.clientId);
-    const { hashSecret } = await import('../crypto.js');
-    const h = hashSecret(p.refresh_token);
-    const [x, y] = await Promise.all([s.consumeToken(h), s.consumeToken(h)]);
-    expect([x, y].filter(Boolean)).toHaveLength(1);
-    expect((await s.getToken(h))?.revokedAt).toBeTruthy();
-    expect(await s.consumeToken(h)).toBeNull();
-
-    // Service level: the request that loses the race gets an error but the winner's new token stays valid
-    const q = await freshPair(s, client.clientId);
-    const body = { grant_type: 'refresh_token', refresh_token: q.refresh_token, client_id: client.clientId };
-    const results = await Promise.allSettled([exchangeToken(s, body, null), exchangeToken(s, body, null)]);
-    const won = results.filter((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ access_token: string }>[];
-    expect(won).toHaveLength(1);
-    expect((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ code: 'invalid_grant' });
-    expect(await validateBearer(s, won[0]!.value.access_token)).not.toBeNull();
-
-    // revokeToken: a missing token is silent, other errors propagate
-    await expect(s.revokeToken('0'.repeat(64))).resolves.toBeUndefined();
-    fake.failUpdates = 500;
-    await expect(s.revokeToken(hashSecret(q.access_token))).rejects.toThrow('broken');
   });
 });
 
@@ -471,13 +399,5 @@ describe('encryption and headers', () => {
       for (const tag of html.match(/<script\b[^>]*>/gi) ?? []) expect(tag).toMatch(/\bsrc=/);
       expect(html).not.toMatch(/\son[a-z]+=/i);
     }
-  });
-
-  it('Appwrite + production + empty ARNEX_ALLOWED_EMAILS produces a warning at startup (does not shut down)', async () => {
-    const { securityWarnings } = await import('../config.js');
-    expect(securityWarnings({ isProd: true, store: 'appwrite', allowedEmails: [] })[0]).toContain('ARNEX_ALLOWED_EMAILS');
-    expect(securityWarnings({ isProd: true, store: 'appwrite', allowedEmails: ['alex@example.com'] })).toEqual([]);
-    expect(securityWarnings({ isProd: false, store: 'appwrite', allowedEmails: [] })).toEqual([]);
-    expect(securityWarnings({ isProd: true, store: 'file', allowedEmails: [] })).toEqual([]);
   });
 });

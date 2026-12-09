@@ -11,7 +11,6 @@ import { rmTemp } from '../test/tmp.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-api-'));
 process.env.ARNEX_MASTER_KEY ??= 'test-master-key-test-master-key-0123456789';
-process.env.ARNEX_STORE = 'file';
 process.env.ARNEX_LOCAL_ADMIN_EMAIL = 'admin@example.com';
 process.env.ARNEX_LOCAL_ADMIN_PASSWORD = 'pw-secret';
 process.env.SKILLS_DIR = path.join(dir, 'skills');
@@ -19,7 +18,7 @@ process.env.RUNTIME_DIR = path.join(dir, 'runtime');
 process.env.DATA_DIR = path.join(dir, 'data');
 
 let app: Hono;
-let store: import('../store/file.js').FileStore;
+let store: import('../store/sqlite.js').SqliteStore;
 let cookie = '';
 const base = 'http://localhost:8787';
 
@@ -36,12 +35,12 @@ const call = (method: string, pathname: string, body?: unknown) =>
   app.fetch(new Request(base + pathname, { method, headers: { 'content-type': 'application/json', cookie }, body: body === undefined ? undefined : JSON.stringify(body) }));
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { SkillRegistry } = await import('../skills/registry.js');
   const { SkillRunner } = await import('../skills/runner.js');
   const { manifestSchema } = await import('../skills/manifest.js');
   const { apiRoutes } = await import('./api.js');
-  store = new FileStore(path.join(dir, 's.json'));
+  store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   const now = new Date().toISOString();
   // A record added from the panel with '_' before the rule existed

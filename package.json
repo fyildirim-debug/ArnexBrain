@@ -1,7 +1,7 @@
 {
   "name": "arnexbrain",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Self-hosted memory, knowledge base and vault for AI assistants, served over MCP with OAuth 2.1",
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/fyildirim-debug/ArnexBrain#readme",
@@ -23,13 +23,12 @@
     "oauth2"
   ],
   "packageManager": "pnpm@10.33.0",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.13" },
   "scripts": {
     "dev": "pnpm -r --parallel run dev",
     "build": "pnpm -r run build",
     "start": "pnpm --filter @arnexbrain/server start",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r run test",
-    "setup:appwrite": "pnpm --filter @arnexbrain/server exec tsx ../../scripts/setup-appwrite.ts"
+    "test": "pnpm -r run test"
   }
 }

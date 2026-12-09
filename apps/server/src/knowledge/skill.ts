@@ -416,7 +416,7 @@ export function knowledgeSkill(knowledge: KnowledgeService, memory: MemoryServic
         try {
           result = await withWrite({ episodeId: queued.id, inputs: [queued.id], actor }, () => memoryAi.process(raw, false, undefined, undefined, clientFacts));
           // If a destructive proposal was deferred because it waits for an approver, the input does not count as finished: it is reprocessed later
-          // The same goes for an action whose write failed (e.g. a transient Appwrite 503): the fact was not written, the text stays in the queue
+          // The same goes for an action whose write failed (e.g. the database was busy): the fact was not written, the text stays in the queue
           deferred = result.mode === 'ai' && result.actions.some((a) => a.deferred === true || a.retryable === true);
           // If the model could not process it the lease is released: once the input is older than 10 minutes it is reprocessed in the background
           await s.episodes.setState(queued.id, result.mode === 'ai' && !deferred ? { state: 'done' } : {}).catch(() => undefined);

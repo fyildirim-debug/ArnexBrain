@@ -2,25 +2,25 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { fakeAppwrite } from '../test/fake-appwrite.js';
-import { FileStore } from './file.js';
 import { factHash } from './heads.js';
 import { RowConflict, W, type StoredRow } from './rows.js';
 import { MEMORIES_TABLE, MEMORIES_V3_COLUMNS, V3_TABLES } from './schema.js';
-import { schemaLine } from './schema-ensure.js';
+import { schemaLine } from './schema-line.js';
+import { SqliteStore } from './sqlite.js';
 import type { MemoryRow, Store } from './types.js';
 import { rmTemp } from '../test/tmp.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-contract-'));
 afterAll(() => rmTemp(dir));
 
+const open = async (file: string): Promise<SqliteStore> => {
+  const s = new SqliteStore(file);
+  await s.init();
+  return s;
+};
 const kinds: Array<[string, () => Promise<Store>]> = [
-  ['FileStore', async () => {
-    const s = new FileStore(path.join(dir, `s-${Math.random().toString(36).slice(2)}.json`));
-    await s.init();
-    return s;
-  }],
-  ['AppwriteStore (fake REST)', async () => fakeAppwrite().store()],
+  ['in memory', () => open(':memory:')],
+  ['database file', () => open(path.join(dir, `s-${Math.random().toString(36).slice(2)}.db`))],
 ];
 const EXTRA = [{ table: MEMORIES_TABLE, columns: MEMORIES_V3_COLUMNS }];
 const now = '2026-09-24T10:00:00.000Z';
@@ -97,67 +97,157 @@ describe.each(kinds)('store contract: %s', (_name, make) => {
   });
 });
 
-describe('fake Appwrite: schema setup edge cases', () => {
-  it('an existing column of the wrong type is blocking drift; a small varchar is a warning and the size writes are truncated to is reported', async () => {
-    const fake = fakeAppwrite();
-    await fake.api.call('POST', '/tablesdb/arnexbrain/tables', { tableId: 'aliases', name: 'x' });
-    await fake.api.call('POST', '/tablesdb/arnexbrain/tables/aliases/columns/integer', { key: 'ns', required: false });
-    const blocked = await fake.store().rows.ensureSchema(V3_TABLES, EXTRA);
-    expect(blocked.ok).toBe(false);
-    expect(blocked.drift).toContainEqual(expect.objectContaining({ table: 'aliases', column: 'ns', kind: 'type', blocking: true }));
-    expect(schemaLine(blocked)).toContain('[storage] !!! schema v3 setup failed');
-
-    const small = fakeAppwrite();
-    await small.api.call('POST', '/tablesdb/arnexbrain/tables', { tableId: 'jobs', name: 'x' });
-    await small.api.call('POST', '/tablesdb/arnexbrain/tables/jobs/columns/varchar', { key: 'lastError', size: 100, required: false });
-    const warned = await small.store().rows.ensureSchema(V3_TABLES, EXTRA);
-    expect(warned.ok).toBe(true);
-    expect(warned.drift).toEqual([expect.objectContaining({ table: 'jobs', column: 'lastError', kind: 'size', blocking: false })]);
-    expect(warned.sizes).toEqual({ jobs: { lastError: 100 } });
-  });
-
-  it('columns are processing first and setup resumes when ready; failed is blocking; 401 keeps v3 off', async () => {
-    const fake = fakeAppwrite({ columnDelay: 2 });
-    const report = await fake.store().rows.ensureSchema(V3_TABLES, EXTRA);
-    expect(report.ok).toBe(true);
-    expect(fake.calls.filter((c) => c.method === 'GET' && /tables\/[a-z_]+$/.test(c.path)).length).toBeGreaterThan(14);
-    const failing = fakeAppwrite();
-    failing.mem.failColumns.add('episodes.body');
-    const failed = await failing.store().rows.ensureSchema(V3_TABLES, EXTRA);
-    expect(failed.ok).toBe(false);
-    expect(failed.drift).toContainEqual(expect.objectContaining({ table: 'episodes', column: 'body', kind: 'failed' }));
-    const denied = await fakeAppwrite({ unauthorized: true }).store().rows.ensureSchema(V3_TABLES, EXTRA);
-    expect(denied.ok).toBe(false);
-    expect(denied.error).toMatch(/^401 /);
-    // without a memories table the extra columns cannot be created (the table is never created)
-    const noMem = fakeAppwrite();
-    delete noMem.mem.specs.memories;
-    expect((await noMem.store().rows.ensureSchema(V3_TABLES, EXTRA)).drift).toContainEqual(expect.objectContaining({ table: 'memories', kind: 'missing-table', blocking: true }));
-  });
-
-  it('memories write before the schema: a row without v3 fields is written, sending versionId gives an unknown column', async () => {
-    const fake = fakeAppwrite();
-    const store = fake.store();
-    const id = 'b'.repeat(32);
-    await store.putMemory(mem(id));
-    expect(await store.getMemory(id)).not.toHaveProperty('versionId');
-    await expect(store.putMemory(mem(id, { versionId: 'v1' }))).rejects.toThrow('Unknown attribute');
+describe('row store: queries', () => {
+  const setup = async () => {
+    const store = await open(':memory:');
     await store.rows.ensureSchema(V3_TABLES, EXTRA);
-    await store.putMemory(mem(id, { versionId: 'v1', contentHash: 'h' }));
-    expect(await store.getMemory(id)).toMatchObject({ versionId: 'v1' });
+    const at = (h: number) => `2026-09-24T${String(h).padStart(2, '0')}:00:00.000Z`;
+    await store.rows.createMany('jobs', [
+      { $id: 'j1', kind: 'Brain', state: 'queued', priority: 2, nextRunAt: at(3) },
+      { $id: 'j2', kind: 'brain', state: 'queued', priority: 1, nextRunAt: at(1) },
+      { $id: 'j3', kind: 'index', state: 'done', priority: 1, nextRunAt: null },
+      { $id: 'j4', kind: 'index', state: null, priority: null, nextRunAt: at(2) },
+      { $id: 'j5', kind: 'mail', state: 'dead', priority: 3, nextRunAt: at(2) },
+    ]);
+    return { store, at };
+  };
+  const ids = (rows: StoredRow[]) => rows.map((r) => r.$id);
+
+  it('text compares without case; equal skips NULL, notEqual keeps it; dates compare as instants', async () => {
+    const { store, at } = await setup();
+    expect(ids(await store.rows.list('jobs', { where: [W.eq('kind', 'BRAIN')], limit: 10 }))).toEqual(['j1', 'j2']);
+    expect(ids(await store.rows.list('jobs', { where: [W.eq('state', 'queued', 'dead')], limit: 10 }))).toEqual(['j1', 'j2', 'j5']);
+    expect(ids(await store.rows.list('jobs', { where: [W.eq('state', null)], limit: 10 }))).toEqual([]);
+    expect(ids(await store.rows.list('jobs', { where: [W.ne('state', 'queued')], limit: 10 }))).toEqual(['j3', 'j4', 'j5']);
+    expect(ids(await store.rows.list('jobs', { where: [W.isNull('state')], limit: 10 }))).toEqual(['j4']);
+    expect(ids(await store.rows.list('jobs', { where: [W.notNull('nextRunAt'), W.gte('priority', 2)], limit: 10 }))).toEqual(['j1', 'j5']);
+    // the same instant written with another offset
+    expect(ids(await store.rows.list('jobs', { where: [W.lte('nextRunAt', '2026-09-24T04:00:00+02:00')], limit: 10 }))).toEqual(['j2', 'j4', 'j5']);
+    expect((await store.rows.get('jobs', 'j2'))!.nextRunAt).toBe(at(1).replace('Z', '+00:00'));
+    expect(await store.rows.count('jobs', [W.gt('priority', 1)])).toBe(2);
+    await expect(store.rows.list('jobs', { where: [W.eq('nope', 1)], limit: 1 })).rejects.toMatchObject({ status: 400, type: 'general_query_invalid' });
   });
 
-  it('upsertRows and allRows: pages of 100, total=false', async () => {
-    const fake = fakeAppwrite();
-    await fake.store().rows.ensureSchema(V3_TABLES, EXTRA);
-    const rows = Array.from({ length: 230 }, (_, i) => ({ $id: `l${String(i).padStart(4, '0')}`, model: 'm', attempt: i }));
-    for (let i = 0; i < rows.length; i += 100) await fake.api.upsertRows('model_ledger', rows.slice(i, i + 100));
-    await fake.api.upsertRows('model_ledger', [{ $id: 'l0000', attempt: 999 }]);
-    const all = await fake.api.allRows('model_ledger');
-    expect(all).toHaveLength(230);
-    expect(all.find((r) => r.$id === 'l0000')!.attempt).toBe(999);
-    const lists = fake.calls.filter((c) => c.method === 'GET' && c.path.includes('/model_ledger/rows?'));
-    expect(lists).toHaveLength(3);
-    expect(lists.every((c) => c.path.includes('total=false'))).toBe(true);
+  it('order puts NULL first ascending and last descending, and a cursor continues inside ties', async () => {
+    const { store } = await setup();
+    expect(ids(await store.rows.list('jobs', { order: [['priority', 'asc']], limit: 10 }))).toEqual(['j4', 'j2', 'j3', 'j1', 'j5']);
+    expect(ids(await store.rows.list('jobs', { order: [['priority', 'desc']], limit: 10 }))).toEqual(['j5', 'j1', 'j3', 'j2', 'j4']);
+    expect(ids(await store.rows.list('jobs', { order: [['priority', 'asc']], limit: 10, cursorAfter: 'j2' }))).toEqual(['j3', 'j1', 'j5']);
+    expect(ids(await store.rows.list('jobs', { order: [['priority', 'asc']], limit: 10, cursorAfter: 'j4' }))).toEqual(['j2', 'j3', 'j1', 'j5']);
+    expect(ids(await store.rows.list('jobs', { order: [['priority', 'desc']], limit: 10, cursorAfter: 'j3' }))).toEqual(['j2', 'j4']);
+    expect(ids(await store.rows.list('jobs', { order: [['nextRunAt', 'asc'], ['priority', 'desc']], limit: 10, cursorAfter: 'j5' }))).toEqual(['j4', 'j1']);
+    await expect(store.rows.list('jobs', { limit: 5, cursorAfter: 'gone' })).rejects.toMatchObject({ status: 400, type: 'general_cursor_not_found' });
+  });
+
+  it('a row is checked against its table: unknown column, long varchar and wrong type are refused', async () => {
+    const { store } = await setup();
+    await expect(store.rows.create('jobs', 'x1', { nope: 1 })).rejects.toThrow('Unknown attribute');
+    await expect(store.rows.create('jobs', 'x1', { nonce: 'x'.repeat(17) })).rejects.toThrow('no longer than 16 chars');
+    await expect(store.rows.create('jobs', 'x1', { attempts: '1' })).rejects.toThrow('valid integer');
+    await expect(store.rows.create('jobs', 'x1', { nextRunAt: 'soon' })).rejects.toThrow('valid date');
+    await expect(store.rows.create('nope', 'x1', {})).rejects.toMatchObject({ status: 404 });
+    expect(await store.rows.get('nope', 'x1')).toBeNull();
+    expect(await store.rows.get('jobs', 'x1')).toBeNull();
+    await store.rows.create('aliases', 'a1', { ns: 'key', alias: 'old', active: true });
+    expect(await store.rows.get('aliases', 'a1')).toMatchObject({ active: true, kind: null });
+  });
+
+  it('$updatedAt moves only when a value changes', async () => {
+    const { store } = await setup();
+    const a = (await store.rows.get('jobs', 'j1'))!;
+    const same = await store.rows.update('jobs', 'j1', { kind: 'Brain', priority: 2 });
+    expect(same.$updatedAt).toBe(a.$updatedAt);
+    const moved = await store.rows.upsert('jobs', 'j1', { priority: 9 });
+    expect(Date.parse(moved.$updatedAt)).toBeGreaterThan(Date.parse(a.$updatedAt));
+    expect(moved.$sequence).toBe(a.$sequence);
+  });
+});
+
+describe('database file', () => {
+  it('everything written is there after the file is opened again, and the schema is not set up twice', async () => {
+    const file = path.join(dir, 'reopen.db');
+    const first = await open(file);
+    await first.rows.ensureSchema(V3_TABLES, EXTRA);
+    await first.createMemory(mem('c'.repeat(32), { versionId: 'v1', contentHash: 'h1', pinned: true }));
+    await first.rows.create('jobs', 'keep', { kind: 'k', attempts: 3 });
+    await first.putSecret('web', 'token', 'enc');
+    await first.putClient({ clientId: 'c1', clientSecretHash: null, name: 'App', redirectUris: ['https://app.example.com/cb'], tokenEndpointAuthMethod: 'none', grantTypes: ['authorization_code'], createdAt: now, metadata: { client_uri: 'https://app.example.com' } });
+    const stamp = (await first.rows.get('jobs', 'keep'))!.$updatedAt;
+    first.close();
+
+    const second = await open(file);
+    expect(await second.getMemory('c'.repeat(32))).toMatchObject({ pinned: true, versionId: 'v1', contentHash: 'h1' });
+    expect(await second.rows.get('jobs', 'keep')).toMatchObject({ attempts: 3, $updatedAt: stamp });
+    expect((await second.getSecret('web', 'token'))!.value).toBe('enc');
+    expect(await second.getClient('c1')).toMatchObject({ redirectUris: ['https://app.example.com/cb'], metadata: { client_uri: 'https://app.example.com' } });
+    const again = await second.rows.ensureSchema(V3_TABLES, EXTRA);
+    expect(again).toMatchObject({ ok: true, tables: { created: 0, existing: 7 }, memories: 0 });
+    // a write after the restart gets a later stamp than anything written before it
+    const later = await second.rows.update('jobs', 'keep', { attempts: 4 });
+    expect(Date.parse(later.$updatedAt)).toBeGreaterThan(Date.parse(stamp));
+    second.close();
+  });
+
+  it('a column whose type differs from the spec is reported and blocks the setup', async () => {
+    const store = await open(':memory:');
+    await store.rows.ensureSchema([{ id: 'aliases', name: 'x', columns: [{ key: 'ns', type: 'integer' }], indexes: [] }]);
+    const report = await store.rows.ensureSchema(V3_TABLES, EXTRA);
+    expect(report.ok).toBe(false);
+    expect(report.drift).toContainEqual(expect.objectContaining({ table: 'aliases', column: 'ns', kind: 'type', blocking: true }));
+    expect(schemaLine(report)).toContain('[storage] !!! schema v3 setup failed');
+  });
+});
+
+describe('fixed tables', () => {
+  it('tokens: consumed once, revoked by family and client, expired ones purged', async () => {
+    const store = await open(':memory:');
+    const token = (hash: string, extra: Partial<Parameters<Store['putToken']>[0]> = {}) => ({ tokenHash: hash, kind: 'refresh' as const, clientId: 'c1', userId: 'u', userEmail: 'admin@example.com', scope: 'memory', resource: null, family: 'f1', createdAt: now, expiresAt: '2999-01-01T00:00:00.000Z', revokedAt: null, lastUsedAt: null, ...extra });
+    await store.putToken(token('t1'));
+    await store.putToken(token('t2', { family: 'f2' }));
+    await store.putToken(token('t3', { clientId: 'c2', family: 'f3' }));
+    await store.putToken(token('old', { family: 'f9', expiresAt: '2020-01-01T00:00:00+00:00' }));
+    const [a, b] = await Promise.all([store.consumeToken('t1'), store.consumeToken('t1')]);
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+    expect((await store.getToken('t1'))!.revokedAt).not.toBeNull();
+    await store.revokeFamily('f2');
+    await store.revokeClientTokens('c2');
+    await store.setTokenScope('t2', 'memory vault');
+    expect((await store.listTokens()).map((t) => [t.tokenHash, !!t.revokedAt, t.scope])).toEqual([['t1', true, 'memory'], ['t2', true, 'memory vault'], ['t3', true, 'memory'], ['old', false, 'memory']]);
+    await store.putCode({ codeHash: 'k', clientId: 'c1', userId: 'u', userEmail: 'admin@example.com', redirectUri: 'https://app.example.com/cb', codeChallenge: 'x', codeChallengeMethod: 'S256', scope: 'memory', resource: null, expiresAt: '2999-01-01T00:00:00.000Z' });
+    expect(await store.purgeExpired()).toBe(1);
+    expect(await store.takeCode('k')).toMatchObject({ clientId: 'c1', resource: null });
+    expect(await store.takeCode('k')).toBeNull();
+  });
+
+  it('documents, vault, skills, secrets and audit keep their fields and their order', async () => {
+    const store = await open(':memory:');
+    const doc = { slug: 'rules', title: 'Rules', kind: 'memory' as const, description: 'd', body: '# Rules', files: '[]', tags: '["a"]', project: null, enabled: true, toInstructions: true, toFile: false, version: 2, checksum: 'c', source: 'a-very-long-source-name', createdAt: now, updatedAt: now };
+    await store.putKnowledge(doc);
+    await store.putKnowledge({ ...doc, slug: 'notes', enabled: false });
+    await store.putKnowledge({ ...doc, version: 3 });
+    expect((await store.listKnowledge()).map((d) => [d.slug, d.version, d.enabled])).toEqual([['rules', 3, true], ['notes', 2, false]]);
+    expect((await store.getKnowledge('rules'))!.source).toBe('a-very-long-sour');
+    const item = { id: 'v1', type: 'login', title: 'Mail', tags: '[]', project: 'acme', category: null, url: 'https://mail.example.com', favorite: true, expiresAt: null, createdAt: now, updatedAt: now, lastRevealedAt: null, secret: 'enc' };
+    await store.putVaultRow(item);
+    await store.markVaultRevealed('v1', now);
+    expect(await store.getVaultRow('v1')).toEqual({ ...item, lastRevealedAt: now });
+    await store.putSkillDef({ name: 'weather', manifest: { name: 'weather', tools: [{ name: 'now' }] }, enabled: true, createdAt: now, updatedAt: now });
+    expect((await store.getSkillDef('weather'))!.manifest).toEqual({ name: 'weather', tools: [{ name: 'now' }] });
+    await store.putSecret('weather', 'key', 'one');
+    await store.putSecret('weather', 'key', 'two');
+    await store.putSecret('mail', 'key', 'three');
+    expect((await store.listSecrets('weather')).map((s) => s.value)).toEqual(['two']);
+    expect(await store.listSecrets()).toHaveLength(2);
+    await expect(store.putSecret('weather', 'big', 'x'.repeat(16385))).rejects.toThrow('secrets.value exceeds');
+    for (let i = 0; i < 2005; i++) await store.addAudit({ ts: now, skill: 's', tool: `t${i}`, clientId: 'c', userId: 'u', ok: i % 2 === 0, ms: i, argsPreview: '', resultPreview: '' });
+    const audit = await store.listAudit(3000);
+    expect(audit).toHaveLength(2000);
+    expect(audit[0]).toMatchObject({ tool: 't2004', ok: true, ms: 2004 });
+    expect(audit.at(-1)!.tool).toBe('t5');
+    await store.deleteKnowledge('rules');
+    await store.deleteVaultRow('v1');
+    await store.deleteSkillDef('weather');
+    await store.deleteSecret('mail', 'key');
+    expect([await store.getKnowledge('rules'), await store.getVaultRow('v1'), await store.getSkillDef('weather'), await store.getSecret('mail', 'key')]).toEqual([null, null, null, null]);
   });
 });

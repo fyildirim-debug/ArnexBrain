@@ -25,10 +25,6 @@ IMAGES=""        # on | off
 WEB=""           # on | off
 ROUTER=""        # on | off
 API_EDITOR=""    # on | off
-STORE=""         # file | appwrite
-APPWRITE_ENDPOINT=""
-APPWRITE_PROJECT="arnexbrain"
-APPWRITE_API_KEY=""
 PORT="8787"
 SWAP=""          # on | off
 OWNER_NAME=""
@@ -68,10 +64,6 @@ Usage: install.sh [options]
       --api-editor on|off   Panel editor for your own HTTP API skills
       --swap on|off         Create a 2 GB swap file when the host has little memory
 
-  Storage
-      --store file|appwrite Where data lives (default file)
-      --appwrite-endpoint URL, --appwrite-project ID, --appwrite-key KEY
-
   Other
       --update              Pull the latest version and rebuild an existing install
       --status              Show container state and health
@@ -105,10 +97,6 @@ while [ $# -gt 0 ]; do
     --router) ROUTER="$(onoff "${2:?}")"; shift ;;
     --api-editor) API_EDITOR="$(onoff "${2:?}")"; shift ;;
     --swap) SWAP="$(onoff "${2:?}")"; shift ;;
-    --store) STORE="${2:?--store needs file or appwrite}"; shift ;;
-    --appwrite-endpoint) APPWRITE_ENDPOINT="${2:?}"; shift ;;
-    --appwrite-project) APPWRITE_PROJECT="${2:?}"; shift ;;
-    --appwrite-key) APPWRITE_API_KEY="${2:?}"; shift ;;
     --update) ACTION="update" ;;
     --status) ACTION="status" ;;
     --backups) ACTION="backups" ;;
@@ -122,7 +110,6 @@ while [ $# -gt 0 ]; do
 done
 
 case "$SEMANTIC" in ""|auto|full|small|off) ;; *) die "--semantic must be auto, full, small or off" ;; esac
-case "$STORE" in ""|file|appwrite) ;; *) die "--store must be file or appwrite" ;; esac
 case "$PORT" in ''|*[!0-9]*) die "--port must be a number" ;; esac
 [ -n "$DOMAIN" ] && [ "$NO_DOMAIN" = 1 ] && die "--domain and --no-domain exclude each other"
 
@@ -211,6 +198,9 @@ fi
 if [ "$ACTION" = update ]; then
   [ -f "$INSTALL_DIR/.env" ] || die "no install found in $INSTALL_DIR (use --dir)"
   cd "$INSTALL_DIR"
+  if grep -Eq '^(ARNEX_STORE=appwrite|APPWRITE_API_KEY=.)' .env; then
+    die "this install keeps its data in Appwrite, which version 0.2 no longer supports. Take a backup first (it is written on every start and every night, see --backups), then remove the ARNEX_STORE and APPWRITE_ lines from .env, run --update and --restore"
+  fi
   step "Updating $INSTALL_DIR"
   [ -d .git ] && run $SUDO git pull --ff-only
   PROFILE=()
@@ -243,7 +233,7 @@ if [ "$ACTION" = backups ] || [ "$ACTION" = restore ]; then
   [ "$GO" = on ] || { say "  Nothing was changed."; exit 0; }
   PROFILE=()
   grep -q '^ARNEX_TLS=on' .env && PROFILE=(--profile tls)
-  # The server keeps the file store in memory: it has to be down while the store is rewritten
+  # The server keeps what it has read in memory: it has to be down while the store is rewritten
   run compose stop arnexbrain
   RC=0
   run restore_cli --yes "${RARGS[@]}" || RC=$?
@@ -304,20 +294,6 @@ fi
 [ -z "$ROUTER" ] && ask_onoff ROUTER "Tool router (brain_route: finds the right tool for a request)" on
 [ -z "$API_EDITOR" ] && ask_onoff API_EDITOR "Panel editor for adding your own HTTP API skills" on
 
-step "Storage"
-if [ -z "$STORE" ]; then
-  say "  file = a JSON store in a Docker volume (nothing else to run). appwrite = an Appwrite"
-  say "  project you already have (endpoint and API key needed)."
-  ask_choice STORE "Storage backend" file file appwrite
-fi
-if [ "$STORE" = appwrite ]; then
-  [ -z "$APPWRITE_ENDPOINT" ] && ask APPWRITE_ENDPOINT "Appwrite endpoint (https://…/v1)" ""
-  [ -z "$APPWRITE_ENDPOINT" ] && die "Appwrite storage needs --appwrite-endpoint"
-  [ "$YES" = 0 ] && ask APPWRITE_PROJECT "Appwrite project id" "$APPWRITE_PROJECT"
-  [ -z "$APPWRITE_API_KEY" ] && ask_secret APPWRITE_API_KEY "Appwrite API key (input hidden)"
-  [ -z "$APPWRITE_API_KEY" ] && die "Appwrite storage needs --appwrite-key"
-fi
-
 step "Address"
 if [ -z "$DOMAIN" ] && [ "$NO_DOMAIN" = 0 ]; then
   say "  With a domain the installer adds Caddy and gets a Let's Encrypt certificate. The domain"
@@ -337,16 +313,11 @@ fi
 
 step "Panel admin"
 GENERATED_PASSWORD=0
-if [ "$STORE" = file ]; then
-  [ -z "$EMAIL" ] && ask EMAIL "Admin e-mail" "admin@${DOMAIN:-example.com}"
-  printf '%s' "$EMAIL" | grep -Eq '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' || die "'$EMAIL' is not an e-mail address"
-  [ -z "$PASSWORD" ] && ask_secret PASSWORD "Admin password (empty = generate one, input hidden)"
-  if [ -z "$PASSWORD" ]; then PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 20 || true)"; GENERATED_PASSWORD=1; fi
-  [ "${#PASSWORD}" -lt 10 ] && die "the admin password must be at least 10 characters"
-else
-  say "  Sign in with an account of the Appwrite project."
-  [ -z "$EMAIL" ] && ask EMAIL "Appwrite account e-mail allowed into the panel (empty = every account)" ""
-fi
+[ -z "$EMAIL" ] && ask EMAIL "Admin e-mail" "admin@${DOMAIN:-example.com}"
+printf '%s' "$EMAIL" | grep -Eq '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' || die "'$EMAIL' is not an e-mail address"
+[ -z "$PASSWORD" ] && ask_secret PASSWORD "Admin password (empty = generate one, input hidden)"
+if [ -z "$PASSWORD" ]; then PASSWORD="$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 20 || true)"; GENERATED_PASSWORD=1; fi
+[ "${#PASSWORD}" -lt 10 ] && die "the admin password must be at least 10 characters"
 
 step "About you"
 say "  The brain writes facts in the third person (\"Alex prefers …\"). A first name reads better"
@@ -387,7 +358,7 @@ GUARD_MB=$(( RAM_MB / 10 )); [ "$GUARD_MB" -lt 256 ] && GUARD_MB=256; [ "$GUARD_
 step "Plan"
 say "  Directory        $INSTALL_DIR"
 say "  Address          $PUBLIC_URL$([ "$TLS" = on ] && printf ' (Caddy + Let'"'"'s Encrypt)')"
-say "  Storage          $STORE"
+say "  Storage          SQLite database in the data volume"
 say "  Semantic search  $SEMANTIC"
 say "  Image generation $IMAGES"
 say "  Web reading      $WEB"
@@ -417,14 +388,8 @@ render_env() {
 PUBLIC_URL=$PUBLIC_URL
 ARNEX_MASTER_KEY=$1
 
-ARNEX_STORE=$STORE
-EOF
-  if [ "$STORE" = file ]; then
-    printf 'ARNEX_LOCAL_ADMIN_EMAIL=%s\nARNEX_LOCAL_ADMIN_PASSWORD=%s\n' "$EMAIL" "$2"
-  else
-    printf 'APPWRITE_ENDPOINT=%s\nAPPWRITE_PROJECT=%s\nAPPWRITE_API_KEY=%s\nAPPWRITE_DATABASE=arnexbrain\nARNEX_ALLOWED_EMAILS=%s\n' "$APPWRITE_ENDPOINT" "$APPWRITE_PROJECT" "$3" "$EMAIL"
-  fi
-  cat <<EOF
+ARNEX_LOCAL_ADMIN_EMAIL=$EMAIL
+ARNEX_LOCAL_ADMIN_PASSWORD=$2
 
 ARNEX_SEMANTIC=$ENV_SEMANTIC
 ARNEX_EMBED_MODEL=$EMBED_MODEL
@@ -512,7 +477,7 @@ if [ -f "$ENV_FILE" ]; then
   ok "previous .env saved as $(basename "$BACKUP")"
 fi
 TMP_ENV="$(mktemp)"
-render_env "$MASTER_KEY" "$PASSWORD" "$APPWRITE_API_KEY" > "$TMP_ENV"
+render_env "$MASTER_KEY" "$PASSWORD" > "$TMP_ENV"
 $SUDO install -m 600 "$TMP_ENV" "$ENV_FILE"
 rm -f "$TMP_ENV"
 ok ".env written (mode 600)"
@@ -535,10 +500,8 @@ if [ "$HEALTHY" = 1 ]; then ok "server is up"; else warn "no answer yet on http:
 step "Done"
 say "  Panel         $PUBLIC_URL"
 say "  MCP endpoint  $PUBLIC_URL/mcp"
-if [ "$STORE" = file ]; then
-  say "  Sign in       $EMAIL"
-  if [ "$GENERATED_PASSWORD" = 1 ]; then say "  Password      $PASSWORD   ${D}(generated; also in $ENV_FILE)${N}"; fi
-fi
+say "  Sign in       $EMAIL"
+if [ "$GENERATED_PASSWORD" = 1 ]; then say "  Password      $PASSWORD   ${D}(generated; also in $ENV_FILE)${N}"; fi
 say ""
 say "  Next steps"
 say "   1. Open the panel and sign in."

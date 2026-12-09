@@ -1,10 +1,9 @@
 import type { ColumnSpec, TableSpec } from './schema.js';
 
 /**
- * Generic row store (storage v3): FileStore and AppwriteStore implement the same interface and follow
- * the same rules (case-insensitive ids, `$sequence`, `$updatedAt` advances only when a value
- * changes, CAS 409s, default limit 25). The id is checked with `assertId` on every call:
- * an id longer than 36 characters never reaches Appwrite.
+ * Generic row store (storage v3), implemented by SqliteStore: case-insensitive ids, `$sequence`,
+ * `$updatedAt` advances only when a value changes, conditional writes fail with RowConflict, default
+ * limit 25. The id is checked with `assertId` on every call.
  */
 
 export interface StoredRow {
@@ -57,7 +56,7 @@ export class RowConflict extends Error {
   }
 }
 
-/** Error shape of the file store and the fake Appwrite (same status and type as Appwrite) */
+/** A refused call: `status` follows HTTP (400 bad input, 404 no such table), `type` names the reason */
 export class RowStoreError extends Error {
   constructor(
     readonly status: number,
@@ -119,7 +118,7 @@ export function assertId(id: string): string {
   return id;
 }
 
-/** JSON column: never has a top-level "method" key (Appwrite operator parsing) */
+/** JSON column: the value wrapped with a format version */
 export function packJson(value: unknown): string {
   return JSON.stringify({ v: 1, d: value ?? null });
 }
@@ -140,7 +139,7 @@ export const isMissingTable = (err: unknown): boolean => {
   return e?.status === 404 && /table|collection|database/i.test(`${e.type ?? ''} ${e.message ?? ''}`);
 };
 
-/** Batch size: Appwrite does not write more than 100 rows per request */
+/** Batch size: at most 100 rows per bulk write */
 export const BATCH = 100;
 
 export function chunks<T>(items: T[], size = BATCH): T[][] {

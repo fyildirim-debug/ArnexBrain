@@ -1,10 +1,8 @@
 /**
- * Storage standard v2 (schema version 3): the single source for the new tables. The server sets them up
- * at startup with `ensureSchema`, and the `pnpm setup:appwrite` script uses the same definitions. This
- * file does not import config, so the script can read it without environment variables.
+ * Storage v3 tables (schema version 3): the single source of their columns and indexes. The server sets
+ * them up at startup with `ensureSchema`.
  *
- * Rules: every new column is `required:false` (default null); old columns are never changed or
- * deleted. Types are created through the /columns/<type> endpoints (the old /string endpoint is not used).
+ * Rules: every column is optional (NULL until written); a column is never changed or deleted, only added.
  */
 
 export type ColumnType = 'varchar' | 'text' | 'mediumtext' | 'integer' | 'float' | 'boolean' | 'datetime';
@@ -19,8 +17,6 @@ export interface ColumnSpec {
 export interface IndexSpec {
   key: string;
   columns: string[];
-  /** varchar prefix lengths (768 characters total limit) */
-  lengths?: number[];
 }
 
 export interface TableSpec {
@@ -32,7 +28,7 @@ export interface TableSpec {
 
 export const SPEC_VERSION = 3;
 
-/** byte limit of a text column (MariaDB TEXT) */
+/** byte limit of a `text` column, and of a `mediumtext` one */
 export const TEXT_BYTES = 65_535;
 export const MEDIUMTEXT_BYTES = 16_777_215;
 
@@ -43,7 +39,7 @@ const I = (key: string): ColumnSpec => ({ key, type: 'integer' });
 const F = (key: string): ColumnSpec => ({ key, type: 'float' });
 const B = (key: string): ColumnSpec => ({ key, type: 'boolean' });
 const D = (key: string): ColumnSpec => ({ key, type: 'datetime' });
-const X = (key: string, columns: string[], lengths?: number[]): IndexSpec => ({ key, columns, ...(lengths ? { lengths } : {}) });
+const X = (key: string, columns: string[]): IndexSpec => ({ key, columns });
 
 /** Table names */
 export const V3 = {
@@ -127,37 +123,10 @@ export const V3_TABLES: TableSpec[] = [
 export const MEMORIES_TABLE = 'memories';
 export const MEMORIES_V3_COLUMNS: ColumnSpec[] = [V('versionId', 36), V('contentHash', 64)];
 
-/**
- * Old (v2) columns of the `memories` table: only for the test fake and the file store's width/compatibility
- * checks. In production this table is created by scripts/setup-appwrite.ts; it is not changed here.
- */
-export const MEMORIES_LEGACY: TableSpec = {
-  id: MEMORIES_TABLE,
-  name: 'Persistent memory (facts)',
-  columns: [V('id', 64), V('key', 96), { key: 'text', type: 'varchar', size: 4096 }, V('category', 32), V('project', 128), V('tags', 1024), B('pinned'), V('source', 16), I('revision'), D('createdAt'), D('updatedAt')],
-  indexes: [X('by_key', ['key']), X('by_category', ['category']), X('by_project', ['project']), X('by_updated', ['updatedAt'])],
-};
-
-/** Row width estimate : base 1067 + varchar (size×4 + 1|2) + 20 for every other column */
-export function estimateWidth(spec: Pick<TableSpec, 'columns'>): number {
-  let width = 1067;
-  for (const c of spec.columns) width += c.type === 'varchar' ? (c.size ?? 0) * 4 + ((c.size ?? 0) <= 255 ? 1 : 2) : 20;
-  return width;
-}
-
-/** Total index length (characters): varchar size or prefix; numbers/dates count as 0 */
-export function indexLength(spec: TableSpec, index: IndexSpec): number {
-  return index.columns.reduce((n, col, i) => {
-    const c = spec.columns.find((x) => x.key === col);
-    return n + (index.lengths?.[i] ?? (c?.type === 'varchar' ? c.size ?? 0 : 0));
-  }, 0);
-}
-
 export const tableSpec = (id: string): TableSpec | undefined => V3_TABLES.find((t) => t.id === id);
 
 /** The column's varchar size in the schema (null if not varchar) */
 export function varcharSize(table: string, column: string): number | null {
-  const spec = table === MEMORIES_TABLE ? { columns: [...MEMORIES_LEGACY.columns, ...MEMORIES_V3_COLUMNS] } : tableSpec(table);
-  const c = spec?.columns.find((x) => x.key === column);
+  const c = tableSpec(table)?.columns.find((x) => x.key === column);
   return c?.type === 'varchar' ? c.size ?? null : null;
 }

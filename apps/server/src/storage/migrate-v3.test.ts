@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { fakeAppwrite } from '../test/fake-appwrite.js';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { W, type StoredRow } from '../store/rows.js';
 import { V3, V3_TABLES } from '../store/schema.js';
 import type { SecretRow, Store } from '../store/types.js';
@@ -23,7 +22,7 @@ import { rmTemp } from '../test/tmp.js';
 /**
  * Migration v3 round trip: the legacy world is built with the HEAD code paths (v3 off); dry run, apply,
  * integrity, re-running, resuming after an interruption, live writes, read equivalence, rollback
- * compatibility and restore from a backup are checked. The file store and fake Appwrite give the same result.
+ * compatibility and restore from a backup are checked. 
  */
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-migrate-'));
@@ -144,12 +143,11 @@ async function counts(store: Store): Promise<Record<string, number>> {
 }
 
 const kinds: Array<[string, () => Promise<Store>]> = [
-  ['FileStore', async () => {
-    const s = new FileStore(path.join(dir, `m-${Math.random().toString(36).slice(2)}.json`));
+  ['SqliteStore', async () => {
+    const s = new SqliteStore(path.join(dir, `m-${Math.random().toString(36).slice(2)}.db`));
     await s.init();
     return s;
   }],
-  ['AppwriteStore (fake REST)', async () => fakeAppwrite().store()],
 ];
 
 describe.each(kinds)('migration v3 round trip: %s', (_name, make) => {
@@ -246,10 +244,10 @@ describe.each(kinds)('migration v3 round trip: %s', (_name, make) => {
   });
 });
 
-describe('migration v3 (file store): resuming after interruption, live writes, backup', () => {
+describe('migration v3: resuming after interruption, live writes, backup', () => {
   async function world(name: string) {
-    const file = path.join(dir, `${name}.json`);
-    const store = new FileStore(file);
+    const file = path.join(dir, `${name}.db`);
+    const store = new SqliteStore(file);
     await store.init();
     await legacyWorld(store);
     return { store, file };
@@ -266,17 +264,19 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
 
   it('an interrupted apply resumes from its phase in a new process; the result equals a single-pass apply (d)', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { file } = await world('interruption');
-    fs.copyFileSync(file, path.join(dir, 'interruption-single.json'));
+    const { file, store: built } = await world('interruption');
+    // closing folds the write-ahead log into the file, so the copy is complete
+    built.close();
+    fs.copyFileSync(file, path.join(dir, 'interruption-single.db'));
     // Single-pass apply (copy)
-    const single = new FileStore(path.join(dir, 'interruption-single.json'));
+    const single = new SqliteStore(path.join(dir, 'interruption-single.db'));
     await single.init();
     const s1 = new StorageV3(single, { quiet: true });
     await s1.activate();
     await s1.migrator().dryRun();
     await s1.migrator().apply();
     // Interrupted apply: an error after the first batch of the edge phase
-    const interrupted = new FileStore(file);
+    const interrupted = new SqliteStore(file);
     await interrupted.init();
     const s2 = new StorageV3(interrupted, { quiet: true });
     await s2.activate();
@@ -286,7 +286,7 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
     const mid = unpackJson<{ state: string; phase: string }>((await interrupted.rows.get(V3.jobs, MIGRATE_JOB))!.payload, { state: '', phase: '' });
     expect(mid).toMatchObject({ state: 'applying', phase: 'edges' });
     // New process (new writer): when the lease of the previous process (90 s) ends it continues at boot without waiting for the gate
-    const restarted = new FileStore(file);
+    const restarted = new SqliteStore(file);
     await restarted.init();
     const s3 = new StorageV3(restarted, { log: () => undefined });
     const later = Date.now() + 120_000;
@@ -335,7 +335,7 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
     expect(Object.keys(data.tables ?? {}).sort()).toEqual(V3_TABLES.map((t) => t.id).sort());
     expect(Object.keys(data.memoryHeads ?? {})).toHaveLength(18);
     expect(decodeBackup(encodeBackup(data)).version).toBe(1);
-    const target = new FileStore(path.join(dir, 'live-target.json'));
+    const target = new SqliteStore(path.join(dir, 'live-target.db'));
     await target.init();
     const report = await restoreBackup(target, decodeBackup(encodeBackup(data)));
     expect(report.heads).toEqual({ restored: 18, skipped: 0 });
@@ -347,7 +347,7 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
     await ts.activate();
     expect(await runIntegrity(ts, { log: () => undefined })).toMatchObject({ headMismatch: 0, chainBroken: 0, edgeDiff: 0, aliasDiff: 0, orphanVersions: 0 });
     // An old (pre-v3) backup is also restored into an empty store
-    const old = new FileStore(path.join(dir, 'live-v1.json'));
+    const old = new SqliteStore(path.join(dir, 'live-v1.db'));
     await old.init();
     const r1 = await restoreBackup(old, v1);
     expect(r1.memories.restored).toBe(18);
@@ -396,7 +396,7 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
     const { file } = await world('gate');
     const logs: string[] = [];
     const openBoot = async (backupOk: boolean) => {
-      const store = new FileStore(file);
+      const store = new SqliteStore(file);
       await store.init();
       const s = new StorageV3(store, { log: (l) => logs.push(l) });
       await s.boot({ backupOk });
@@ -415,7 +415,7 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
     expect(logs.at(-1)).toBe('[storage] migration v3 waiting (the backup of this boot could not be taken)');
     // Hold from the panel
     {
-      const store = new FileStore(file);
+      const store = new SqliteStore(file);
       await store.init();
       const s = new StorageV3(store, { quiet: true });
       await s.saveSettings({ hold: true });
@@ -424,7 +424,7 @@ describe('migration v3 (file store): resuming after interruption, live writes, b
     expect(await openBoot(true)).toBe('planned');
     expect(logs.at(-1)).toBe('[storage] migration v3 waiting (held from the panel)');
     {
-      const store = new FileStore(file);
+      const store = new SqliteStore(file);
       await store.init();
       await new StorageV3(store, { quiet: true }).saveSettings({ hold: false });
     }

@@ -1415,7 +1415,7 @@ export class MemoryAiControl {
       this.logJob('pending ingest', true, started, `${result.actions.filter((a) => a.applied).length} actions; input held because the approver is on hold`);
       return { ...result, job: 'ingest', episodeId: item.id, ingest: wait };
     }
-    // If writing an action threw (e.g. a transient Appwrite 503), that fact was not written: the input does not become
+    // If writing an action threw (e.g. the database was busy), that fact was not written: the input does not become
     // `done`, it is processed again with the attempt counted; after 5 attempts it becomes a dead job and shows in the panel (no endless loop)
     const threw = ok ? result.actions.filter((a) => a.retryable === true).length : 0;
     if (threw) {

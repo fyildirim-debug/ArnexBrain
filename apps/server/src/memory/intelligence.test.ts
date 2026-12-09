@@ -18,11 +18,11 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 const reply = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] }));
 
 async function setup(name: string) {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { MemoryService } = await import('./service.js');
   const { VaultService } = await import('../vault/service.js');
   const { MemoryAiControl } = await import('./control.js');
-  const store = new FileStore(path.join(dir, `${name}.json`));
+  const store = new SqliteStore(path.join(dir, `${name}.db`));
   await store.init();
   const memory = new MemoryService(store);
   const vault = new VaultService(store);

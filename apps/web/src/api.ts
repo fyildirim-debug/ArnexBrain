@@ -146,6 +146,8 @@ export interface Info {
   version: string;
   /** Optional parts of this install (ARNEX_DISABLED_SKILLS, ARNEX_API_EDITOR) */
   features?: { image: boolean; web: boolean; router: boolean; apiEditor: boolean };
+  /** Set on a read-only demo (ARNEX_DEMO=on): the public login of that demo */
+  demo?: { email: string; password: string };
 }
 
 export type FieldKind = 'text' | 'secret' | 'multiline' | 'secret_multiline' | 'url' | 'email' | 'phone' | 'date' | 'number' | 'totp';

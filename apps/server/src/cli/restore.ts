@@ -13,14 +13,13 @@ import type { Store } from '../store/types.js';
  *   node apps/server/dist/cli/restore.js [--file NAME] [--overwrite] [--yes]
  *
  * It reads the same .env as the server: the backup opens only with the ARNEX_MASTER_KEY it was written with.
- * With the file store the server has to be stopped first: a running server keeps the store in memory and
- * would write its own copy over the restored one. `install.sh --restore` does the stop and start around it.
+ * The server has to be stopped first: a running server keeps what it has read in memory and would go
+ * on serving that. `install.sh --restore` does the stop and start around it.
  */
 
 export interface RestoreCliDeps {
   /** Folder the backups are in */
   dir: string;
-  storeKind: 'file' | 'appwrite';
   /** Opened only for the restore itself; --list and --check never touch the store */
   openStore: () => Promise<Store>;
   out: (line: string) => void;
@@ -38,7 +37,7 @@ const USAGE = `Usage: restore [options]
       --overwrite      Write the backup's version over rows that already exist
                        (default: only rows that are missing are added)
   -y, --yes            Do not ask for confirmation
-      --force          Restore even though a server is running on a file store
+      --force          Restore even though a server is running on this store
   -h, --help`;
 
 interface Args {
@@ -143,14 +142,14 @@ export async function restoreCli(argv: string[], deps: RestoreCliDeps): Promise<
     return 0;
   }
 
-  if (deps.storeKind === 'file' && !args.force && (await deps.serverRunning())) {
-    out('error: a server is running on this store. Stop it first (docker compose stop arnexbrain), or it will');
-    out('write its in-memory copy over the restored data. "install.sh --restore" stops and starts it for you.');
+  if (!args.force && (await deps.serverRunning())) {
+    out('error: a server is running on this store. Stop it first (docker compose stop arnexbrain): it keeps what it');
+    out('has read in memory and would go on serving that. "install.sh --restore" stops and starts it for you.');
     return 2;
   }
   const how = args.overwrite ? 'Rows that already exist will be overwritten with the version in the backup.' : 'Rows that already exist are kept; only missing ones are added.';
   out(how);
-  if (!args.yes && !(await deps.confirm(`Restore into the ${deps.storeKind} store?`))) {
+  if (!args.yes && !(await deps.confirm('Restore into the store?'))) {
     out('Nothing was changed.');
     return 1;
   }
@@ -166,7 +165,6 @@ async function main(): Promise<void> {
   const { createStore } = await import('../store/index.js');
   const code = await restoreCli(process.argv.slice(2), {
     dir: backupDir(),
-    storeKind: config.store === 'appwrite' ? 'appwrite' : 'file',
     openStore: createStore,
     out: (line) => console.log(line),
     confirm: async (question) => {

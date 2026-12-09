@@ -7,7 +7,7 @@ Thanks for helping. Bug reports, fixes, new skills and documentation are all wel
 ```bash
 corepack enable
 pnpm install
-cp .env.example .env   # ARNEX_STORE=file, PUBLIC_URL=http://localhost:8787, an admin login
+cp .env.example .env   # PUBLIC_URL=http://localhost:8787, an admin login
 pnpm dev
 ```
 

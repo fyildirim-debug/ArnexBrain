@@ -76,7 +76,7 @@ export function StoragePanel() {
     {message && <p role="status">{message}</p>}
     {busy && <p role="status">{busy}…</p>}
     {status?.env === 'off' && <p>The server runs with <code>ARNEX_STORAGE_V3=off</code>: the new tables are not touched and the legacy path stays in use.</p>}
-    {status?.schema && !status.schema.ok && <div className="alert-box" role="alert">Schema setup failed: {status.schema.error ?? status.schema.drift.filter((d) => d.blocking).map((d) => `${d.table}.${d.column} (${d.kind})`).join(', ')}. Add tables/columns/indexes.write to the API key or run <code>pnpm setup:appwrite</code>.</div>}
+    {status?.schema && !status.schema.ok && <div className="alert-box" role="alert">Schema setup failed: {status.schema.error ?? status.schema.drift.filter((d) => d.blocking).map((d) => `${d.table}.${d.column} (${d.kind})`).join(', ')}. The server log has the details.</div>}
 
     {status?.installed && <>
       <div className="intel-block">

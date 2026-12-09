@@ -119,12 +119,12 @@ describe('http skill end to end (local fake API)', () => {
   it('the runner makes an http tool call and puts the secret in the header', async () => {
     const { SkillRunner } = await import('./runner.js');
     const { encrypt } = await import('../crypto.js');
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const os = await import('node:os');
     const path = await import('node:path');
     const fs = await import('node:fs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-h-'));
-    const store = new FileStore(path.join(dir, 's.json'));
+    const store = new SqliteStore(path.join(dir, 's.db'));
     await store.init();
     await store.putSecret('fake', 'API_TOKEN', encrypt('s3cret'));
     const manifest = manifestSchema.parse({
@@ -145,7 +145,7 @@ describe('http skill end to end (local fake API)', () => {
   it('cuts an unbounded response body at the limit, does not split a character and closes the connection', async () => {
     const { SkillRunner } = await import('./runner.js');
     const { config } = await import('../config.js');
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const os = await import('node:os');
     const path = await import('node:path');
     const fs = await import('node:fs');
@@ -162,7 +162,7 @@ describe('http skill end to end (local fake API)', () => {
     });
     await new Promise<void>((r) => endless.listen(0, '127.0.0.1', r));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-h-'));
-    const store = new FileStore(path.join(dir, 's.json'));
+    const store = new SqliteStore(path.join(dir, 's.db'));
     await store.init();
     const manifest = manifestSchema.parse({
       name: 'stream', title: 'Stream', description: 'x', kind: 'http',
@@ -189,12 +189,12 @@ describe('http skill end to end (local fake API)', () => {
 
   it('no request is sent with arguments that violate the schema', async () => {
     const { SkillRunner, SkillRunError } = await import('./runner.js');
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const os = await import('node:os');
     const path = await import('node:path');
     const fs = await import('node:fs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-h-'));
-    const store = new FileStore(path.join(dir, 's.json'));
+    const store = new SqliteStore(path.join(dir, 's.db'));
     await store.init();
     const manifest = manifestSchema.parse({
       name: 'fake', title: 'Fake', description: 'x', kind: 'http',

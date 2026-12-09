@@ -8,9 +8,9 @@ import { V3 } from '../store/schema.js';
  * Jobs: the brain lock, per-item retries and dead jobs.
  *
  * BrainLock (`lock-brain`): only one process runs brain jobs at a time (two containers in an overlapping deploy).
- * The lease is 90 s, renewed every 30 s; every change goes through an X-Appwrite-Timestamp CAS. The payload
+ * The lease is 90 s, renewed every 30 s; every change is a conditional write on the row's stamp (CAS). The payload
  * carries the brain's health state: a 429 backoff survives a restart. If the last successful
- * renewal is older than the lease (90 s) (e.g. Appwrite was unreachable) the lock is counted as lost:
+ * renewal is older than the lease (90 s) (e.g. the process was suspended) the lock is counted as lost:
  * another process may already have taken it; no brain job runs until the lock is acquired again.
  *
  * JobBook: an item with a content error (entry, theme, bridge …) waits 2 h · 2^(n-1) (at most 24 h);

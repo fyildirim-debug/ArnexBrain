@@ -4,6 +4,32 @@ All notable changes to ArnexBrain are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-09
+
+### Changed
+
+- **Storage is one SQLite database.** Everything lives in `DATA_DIR/arnex.db`, written through
+  Node's built-in SQLite with a write-ahead log and full synchronous commits. There is no database
+  server to run and nothing to install next to ArnexBrain.
+- **Upgrading from 0.1 with the file store needs no action.** On the first start the existing
+  `store.json` is imported in a single transaction and renamed to `store.json.imported`; a failed
+  import leaves it untouched and the server does not start on a half-filled database.
+- Node.js 22.13 or newer is required when running outside Docker.
+
+### Removed
+
+- **Appwrite storage.** `ARNEX_STORE`, the `APPWRITE_*` settings and the installer's storage
+  question are gone. An install that kept its data in Appwrite refuses to start on an empty
+  database: remove those lines from `.env`, update, and restore the newest backup with
+  `install.sh --restore`. Backups are taken on every start and every night, so one already exists.
+
+### Added
+
+- **Demo mode** (`ARNEX_DEMO=on`). A public, read-only showcase: the login is shown on the login
+  page, the panel is filled with fictional sample data, and every change is refused. The MCP
+  endpoint, the OAuth flow, model providers and the background brain are off, so a visitor cannot
+  connect a client, call a tool or make the server reach out.
+
 ## [0.1.0] - 2026-12-09
 
 The first public release.
@@ -44,4 +70,5 @@ The first public release.
   ledger keeps 90 days.
 - Dependencies are free of known advisories, and CI audits them on every push and weekly.
 
+[0.2.0]: https://github.com/fyildirim-debug/ArnexBrain/releases/tag/v0.2.0
 [0.1.0]: https://github.com/fyildirim-debug/ArnexBrain/releases/tag/v0.1.0

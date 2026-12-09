@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { W } from '../store/rows.js';
 import { V3 } from '../store/schema.js';
 import { MemoryService } from '../memory/service.js';
@@ -35,7 +35,7 @@ afterEach(() => {
 const chat = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
 
 async function setup(name: string) {
-  const store = new FileStore(path.join(dir, `${name}-${Math.random().toString(36).slice(2)}.json`));
+  const store = new SqliteStore(path.join(dir, `${name}-${Math.random().toString(36).slice(2)}.db`));
   await store.init();
   const storage = attachStorage(store, new StorageV3(store, { quiet: true }));
   expect(await storage.activate()).toBe(true);

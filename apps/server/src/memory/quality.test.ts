@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { MemoryService, type MemoryEntry } from './service.js';
 import { quality, weakLast } from './quality.js';
 import { withPassive } from './passive.js';
@@ -58,7 +58,7 @@ describe('query order by quality', () => {
   let memory: MemoryService;
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-quality-'));
-    const store = new FileStore(path.join(dir, 'store.json'));
+    const store = new SqliteStore(path.join(dir, 'store.db'));
     await store.init();
     memory = new MemoryService(store, { vectorPath: null });
   });

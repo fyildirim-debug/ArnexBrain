@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { config } from '../config.js';
+import { VERSION } from '../version.js';
 import { decrypt, encrypt } from '../crypto.js';
 import { AuthError, currentUser, login, logout, requireUser, type PanelUser } from '../auth/session.js';
 import { forgetBearerCache } from '../oauth/service.js';
@@ -39,10 +40,12 @@ export function apiRoutes(deps: ApiDeps): Hono<Env> {
   app.get('/api/info', (c) =>
     c.json({
       publicUrl: config.publicUrl,
-      store: config.store,
+      store: 'sqlite',
       mcpEndpoint: `${config.publicUrl}/mcp`,
-      version: '0.1.0',
+      version: VERSION,
       features: { image: !config.disabledSkills.includes('image'), web: !config.disabledSkills.includes('web'), router: !config.disabledSkills.includes('router'), apiEditor: config.apiEditor },
+      // The demo login is public on purpose: the login page shows it
+      ...(config.demo ? { demo: { email: config.localAdmin.email, password: config.localAdmin.password } } : {}),
     }),
   );
 
@@ -52,7 +55,7 @@ export function apiRoutes(deps: ApiDeps): Hono<Env> {
     // The backend is reached with an API key, so its own attempt limit does not apply; the limit lives here
     const ipKey = `ip:${clientIp(c)}`;
     const emailKey = `email:${body.email.trim().toLowerCase()}`;
-    const wait = Math.max(loginByIp.retryAfter(ipKey), loginByEmail.retryAfter(emailKey));
+    const wait = Math.max(loginByIp.retryAfter(ipKey), config.demo ? 0 : loginByEmail.retryAfter(emailKey));
     if (wait) return c.json({ error: 'rate_limited', message: `Too many failed attempts. Try again in ${Math.ceil(wait / 60)} minutes.` }, 429, { 'Retry-After': String(wait) });
     try {
       const user = await login(c, body.email.trim(), body.password);

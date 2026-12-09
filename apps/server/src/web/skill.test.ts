@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { VaultService } from '../vault/service.js';
 import { manifestSchema } from '../skills/manifest.js';
 import { journalable } from '../memory/journal.js';
@@ -15,7 +15,7 @@ let dir: string;
 let vault: VaultService;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-web-'));
-  const store = new FileStore(path.join(dir, 'store.json'));
+  const store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   vault = new VaultService(store);
 });

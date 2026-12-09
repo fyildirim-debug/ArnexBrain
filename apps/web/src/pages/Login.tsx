@@ -1,12 +1,19 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, type User } from '../api';
 
-export function Login({ onLogin }: { onLogin: (u: User) => void }) {
+export function Login({ onLogin, demo }: { onLogin: (u: User) => void; demo?: { email: string; password: string } }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const next = new URLSearchParams(window.location.search).get('next');
+
+  // A demo publishes its login: fill it in, the visitor only has to press the button
+  useEffect(() => {
+    if (!demo) return;
+    setEmail((v) => v || demo.email);
+    setPassword((v) => v || demo.password);
+  }, [demo]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -46,6 +53,11 @@ export function Login({ onLogin }: { onLogin: (u: User) => void }) {
           </p>
         </div>
         <form className="login-form" onSubmit={submit}>
+          {demo && (
+            <p className="demo-note" role="note">
+              <b>Read-only demo.</b> The login is filled in for you: <code>{demo.email}</code> / <code>{demo.password}</code>. Everything inside is sample data and nothing can be changed.
+            </p>
+          )}
           <div className="field">
             <label htmlFor="email">Email</label>
             <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!error} />

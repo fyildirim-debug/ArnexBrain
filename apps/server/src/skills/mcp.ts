@@ -1,3 +1,4 @@
+import { VERSION } from '../version.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { config } from '../config.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
@@ -14,7 +15,7 @@ import { journalable, type JournalEvent } from '../memory/journal.js';
 import type { VaultService } from '../vault/service.js';
 
 const SERVER_NAME = 'arnexbrain';
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = VERSION;
 
 // Kept as re-exports so existing imports keep working
 export { paramToZod } from './params.js';

@@ -11,10 +11,10 @@ let memory: import('./service.js').MemoryService;
 let vault: import('../vault/service.js').VaultService;
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { MemoryService } = await import('./service.js');
   const { VaultService } = await import('../vault/service.js');
-  const store = new FileStore(path.join(dir, 'store.json'));
+  const store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   memory = new MemoryService(store);
   vault = new VaultService(store);
@@ -107,11 +107,11 @@ describe('OpenCode Go memory layer', () => {
   });
 
   it('falls back safely without calling the model when there is no key', async () => {
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { MemoryService } = await import('./service.js');
     const { VaultService } = await import('../vault/service.js');
     const { MemoryAiService } = await import('./ai.js');
-    const emptyStore = new FileStore(path.join(dir, 'empty.json'));
+    const emptyStore = new SqliteStore(path.join(dir, 'empty.db'));
     await emptyStore.init();
     const fallback = await new MemoryAiService(new MemoryService(emptyStore), new VaultService(emptyStore), (() => { throw new Error('must not be called'); }) as typeof fetch)
       .answer('How well do you know me?');
@@ -127,11 +127,11 @@ describe('limits of model actions', () => {
   const crossFamily = async () => ({ ...(await settings()), heavyModel: 'kimi-k2' });
   const approved = (actions: unknown[]) => (async (_u: unknown, init?: RequestInit) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(String(init?.body ?? '').includes('You are the auditor') ? { approve: true, lossless: true, confidence: 0.95, reason: 'Clear correction' } : { actions }) } }] }))) as typeof fetch;
 
-  async function fresh(name: string, wrap?: (s: import('../store/file.js').FileStore) => import('../store/types.js').Store) {
-    const { FileStore } = await import('../store/file.js');
+  async function fresh(name: string, wrap?: (s: import('../store/sqlite.js').SqliteStore) => import('../store/types.js').Store) {
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { MemoryService } = await import('./service.js');
     const { VaultService } = await import('../vault/service.js');
-    const file = new FileStore(path.join(dir, `${name}.json`));
+    const file = new SqliteStore(path.join(dir, `${name}.db`));
     await file.init();
     const store = wrap ? wrap(file) : file;
     const v = new VaultService(store);

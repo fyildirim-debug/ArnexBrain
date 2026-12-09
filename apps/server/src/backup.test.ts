@@ -13,11 +13,11 @@ afterAll(() => rmTemp(dir));
 afterEach(() => vi.restoreAllMocks());
 
 async function filled(name: string) {
-  const { FileStore } = await import('./store/file.js');
+  const { SqliteStore } = await import('./store/sqlite.js');
   const { MemoryService } = await import('./memory/service.js');
   const { VaultService } = await import('./vault/service.js');
   const { KnowledgeService } = await import('./knowledge/service.js');
-  const store = new FileStore(path.join(dir, `${name}.json`));
+  const store = new SqliteStore(path.join(dir, `${name}.db`));
   await store.init();
   const memory = new MemoryService(store);
   await memory.save({ key: 'backup-fact', text: 'The Acme app runs on myserver.', project: 'Acme', tags: ['related:other'] });
@@ -34,7 +34,7 @@ async function filled(name: string) {
 describe('in-app local backup', () => {
   it('writes the whole store to an encrypted, atomic, 0600 file; restores into an empty store without loss', async () => {
     const { writeBackup, readBackup, restoreBackup, listBackups } = await import('./backup.js');
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { store } = await filled('source');
     const out = path.join(dir, 'backups-1');
     const file = await writeBackup(store, out, new Date('2026-09-24T15:04:30Z'));
@@ -58,7 +58,7 @@ describe('in-app local backup', () => {
     // On the old path the history blobs are in secrets too; with v3 the history is in a table
     expect(data.secrets.length).toBeGreaterThan(V3 ? 0 : 1);
 
-    const target = new FileStore(path.join(dir, 'target.json'));
+    const target = new SqliteStore(path.join(dir, 'target.db'));
     await target.init();
     const report = await restoreBackup(target, data);
     expect(report.memories).toEqual({ restored: 2, skipped: 0 });
@@ -151,7 +151,7 @@ describe('in-app local backup', () => {
 
   it('v3 tables and head pointers go into the backup; they are restored into an empty store as they are, adding only what is missing', async () => {
     const { exportStore, encodeBackup, decodeBackup, restoreBackup } = await import('./backup.js');
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { factHash } = await import('./store/heads.js');
     const { V3_TABLES, MEMORIES_V3_COLUMNS } = await import('./store/schema.js');
     const { store } = await filled('v3-source');
@@ -172,7 +172,7 @@ describe('in-app local backup', () => {
     // An old decoder (same version number) reads the new file
     expect(decodeBackup(encodeBackup(data)).version).toBe(1);
 
-    const target = new FileStore(path.join(dir, 'v3-target.json'));
+    const target = new SqliteStore(path.join(dir, 'v3-target.db'));
     await target.init();
     const report = await restoreBackup(target, data);
     expect(report.tables).toEqual({ restored: total, skipped: 0, bodiesMissing: 0 });
@@ -188,14 +188,14 @@ describe('in-app local backup', () => {
     expect((await target.rows.get('episodes', 'e1'))!.state).toBe('done');
   });
 
-  it('audit rows are not duplicated on a repeated restore even in a store that reassigns ids (Appwrite)', async () => {
+  it('audit rows are not duplicated on a repeated restore even in a store that reassigns ids', async () => {
     const { exportStore, restoreBackup } = await import('./backup.js');
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { store } = await filled('audit-source');
     const data = await exportStore(store);
-    const target = new FileStore(path.join(dir, 'audit-target.json'));
+    const target = new SqliteStore(path.join(dir, 'audit-target.db'));
     await target.init();
-    // Appwrite addAudit assigns the id, giving the row a new id with 'unique()'
+    // a store that gives every audit row a new id on insert
     const add = target.addAudit.bind(target);
     target.addAudit = async ({ id: _id, ...rest }) => add(rest);
     expect((await restoreBackup(target, data)).audit).toEqual({ restored: 3, skipped: 0 });
@@ -265,7 +265,7 @@ describe('in-app local backup', () => {
 
   it('retention compares row counts: backups of an emptied store do not push out the last good one, even when the files are of similar size', async () => {
     const { writeBackup, pruneBackups, listBackups, readBackupCounts, readBackup, shrank } = await import('./backup.js');
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { store } = await filled('guard-source');
     const out = path.join(dir, 'backups-guard');
     const t0 = Date.parse('2026-09-20T10:00:00Z');
@@ -274,7 +274,7 @@ describe('in-app local backup', () => {
     expect(await readBackupCounts(path.join(out, good2.name))).toMatchObject({ memories: 2, vault: 1, knowledge: 1 });
     expect(await readBackupCounts(path.join(out, 'missing.enc'))).toBeNull();
     // The store is lost: every start writes a backup of the empty one
-    const empty = new FileStore(path.join(dir, 'guard-empty.json'));
+    const empty = new SqliteStore(path.join(dir, 'guard-empty.db'));
     await empty.init();
     for (let d = 2; d <= 5; d++) {
       await writeBackup(empty, out, new Date(t0 + d * 86_400_000));
@@ -297,12 +297,12 @@ describe('in-app local backup', () => {
 
   it('a backup taken in the same minute does not replace one that is much larger', async () => {
     const { writeBackup, readBackup } = await import('./backup.js');
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { store } = await filled('same-minute');
     const out = path.join(dir, 'backups-same-minute');
     const at = new Date('2026-09-24T15:04:10Z');
     const good = await writeBackup(store, out, at);
-    const empty = new FileStore(path.join(dir, 'same-minute-empty.json'));
+    const empty = new SqliteStore(path.join(dir, 'same-minute-empty.db'));
     await empty.init();
     await expect(writeBackup(empty, out, new Date('2026-09-24T15:04:50Z'))).rejects.toThrow(/holds much more/);
     expect(fs.readdirSync(out)).toEqual([good.name]);

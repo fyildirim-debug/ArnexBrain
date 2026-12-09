@@ -108,7 +108,7 @@ export async function createPipeline(profile: EmbedProfile = embedProfile()) {
   const baked = process.env.ARNEX_MODEL_DIR;
   const bakedReady = baked ? await fs.stat(path.join(baked, profile.id, 'onnx', 'model_quantized.onnx')).then(() => true, () => false) : false;
   env.cacheDir = bakedReady ? baked! : process.env.HF_HOME || '/app/runtime/huggingface';
-  // Thread limit: embedding work must not eat the cores of the other services on the server (Appwrite, mail, games)
+  // Thread limit: embedding work must not eat the cores of the other services on the server
   const threads = Math.max(1, Math.min(16, Number(process.env.ARNEX_EMBED_THREADS ?? 4) || 4));
   return pipeline('feature-extraction', profile.id, { dtype: 'q8', session_options: { intraOpNumThreads: threads, interOpNumThreads: 1 } });
 }

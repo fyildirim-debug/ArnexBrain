@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { encrypt } from '../crypto.js';
 import { storageRoutes } from './storage.js';
 import { StorageV3, attachStorage } from '../storage/v3.js';
@@ -23,7 +23,7 @@ const json = (body: unknown) => ({ method: 'POST', headers: { cookie, 'content-t
 
 it('storage panel: needs a session; dry run, applying with the report hash, hold, mode switch (legacy → v3 migrates again), integrity', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
-  const store = new FileStore(path.join(dir, 's.json'));
+  const store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   // The old world: an entry and history written while v3 was off
   const legacy = new MemoryService(store, { vectorPath: null, storage: null });
@@ -85,7 +85,7 @@ it('storage panel: needs a session; dry run, applying with the report hash, hold
 
 it('storage panel audit and error codes: dry run, integrity and migration result are audited; 409 for dry run/legacy path while applying; 400 for a broken id; dead processing entry retry/discard', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
-  const store = new FileStore(path.join(dir, 's2.json'));
+  const store = new SqliteStore(path.join(dir, 's2.db'));
   await store.init();
   const legacy = new MemoryService(store, { vectorPath: null, storage: null });
   await legacy.save({ key: 'panel-fact-2', text: 'A fact written before the migration.' });

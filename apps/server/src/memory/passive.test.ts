@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { VaultService } from '../vault/service.js';
 import { KnowledgeService } from '../knowledge/service.js';
 import { knowledgeSkill } from '../knowledge/skill.js';
@@ -13,11 +13,11 @@ import { isClosure, isPassive, mentions, passiveInfo, withPassive, withoutPassiv
 import { rmTemp } from '../test/tmp.js';
 
 let dir: string;
-let store: FileStore;
+let store: SqliteStore;
 let memory: MemoryService;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-retire-'));
-  store = new FileStore(path.join(dir, 'store.json'));
+  store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   memory = new MemoryService(store, { vectorPath: null });
 });

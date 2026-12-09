@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { VaultService } from '../vault/service.js';
 import { MemoryService } from '../memory/service.js';
 import { MemoryAiControl } from '../memory/control.js';
@@ -238,7 +238,7 @@ it('CLI errors are mapped to the HTTP status the brain understands; the process 
 });
 
 it('the brain works with the ChatGPT provider without a Vault key or HTTP; a destructive proposal goes to the review queue', async () => {
-  const store = new FileStore(path.join(dir, 'store.json')); await store.init();
+  const store = new SqliteStore(path.join(dir, 'store.db')); await store.init();
   const memory = new MemoryService(store);
   // No OpenCode key in the Vault: not needed for ChatGPT
   const control = new MemoryAiControl(store, memory, new VaultService(store));
@@ -302,7 +302,7 @@ it('the brain works with the ChatGPT provider without a Vault key or HTTP; a des
 });
 
 it('background work stops when the usage window exceeds the share in settings; an expired window is not counted', async () => {
-  const store = new FileStore(path.join(dir, 'store.json')); await store.init();
+  const store = new SqliteStore(path.join(dir, 'store.db')); await store.init();
   const memory = new MemoryService(store);
   const control = new MemoryAiControl(store, memory, new VaultService(store));
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('No HTTP call should be made'); }));
@@ -354,7 +354,7 @@ it('background work stops when the usage window exceeds the share in settings; a
 });
 
 it('the ChatGPT endpoints require a panel session', async () => {
-  const store = new FileStore(path.join(dir, 'store.json')); await store.init();
+  const store = new SqliteStore(path.join(dir, 'store.db')); await store.init();
   const memory = new MemoryService(store);
   const control = new MemoryAiControl(store, memory, new VaultService(store));
   control.attachChatGpt(account);

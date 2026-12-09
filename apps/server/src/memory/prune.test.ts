@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { VaultService } from '../vault/service.js';
 import { MemoryService, type MemoryEntry } from './service.js';
 import { MemoryAiControl } from './control.js';
@@ -14,10 +14,10 @@ import { rmTemp } from '../test/tmp.js';
  * Heat and tier, pruning (exact duplicates merge losslessly, a near duplicate goes back for
  * review), core profile (grounded, no model call at saturation) and the heat-ordered instruction block.
  */
-let dir: string, store: FileStore, memory: MemoryService, control: MemoryAiControl;
+let dir: string, store: SqliteStore, memory: MemoryService, control: MemoryAiControl;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-prune-'));
-  store = new FileStore(path.join(dir, 'store.json'));
+  store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   memory = new MemoryService(store);
   const vault = new VaultService(store);

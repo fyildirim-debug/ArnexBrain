@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeAppwrite } from '../test/fake-appwrite.js';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { V3 } from '../store/schema.js';
 import type { Store } from '../store/types.js';
 import { BrainLock, JOB_MAX_ATTEMPTS, JobBook, LEASE_MS, LOCK_ID, jobKey } from './jobs.js';
@@ -18,12 +17,11 @@ afterEach(() => {
 });
 
 const kinds: Array<[string, () => Promise<Store>]> = [
-  ['FileStore', async () => {
-    const s = new FileStore(path.join(dir, `j-${Math.random().toString(36).slice(2)}.json`));
+  ['SqliteStore', async () => {
+    const s = new SqliteStore(path.join(dir, `j-${Math.random().toString(36).slice(2)}.db`));
     await s.init();
     return s;
   }],
-  ['AppwriteStore (fake REST)', async () => fakeAppwrite().store()],
 ];
 
 describe.each(kinds)('jobs: %s', (_name, make) => {
@@ -115,7 +113,7 @@ describe('brain lock and control', () => {
   }
 
   it('two processes on the same store: only the lock holder works; a manual trigger is 409; backoff survives a restart', async () => {
-    const store = new FileStore(path.join(dir, 'two-processes.json'));
+    const store = new SqliteStore(path.join(dir, 'two-processes.db'));
     await store.init();
     const vault = new (await import('../vault/service.js')).VaultService(store);
     await vault.create({ type: 'api_key', title: 'OpenCode Go', fields: { service: 'OpenCode Go', key: 'k' } });

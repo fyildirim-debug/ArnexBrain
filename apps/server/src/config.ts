@@ -25,29 +25,20 @@ function intEnv(name: string, fallback: number): number {
 
 const isProd = process.env.NODE_ENV === 'production';
 const publicUrl = env('PUBLIC_URL', 'http://localhost:8787').replace(/\/+$/, '');
+/** Read-only public demo with fictional data: the login is shown on the login page and nothing can be changed */
+const demo = (process.env.ARNEX_DEMO ?? '').trim().toLowerCase() === 'on';
 
 export const config = {
   port: intEnv('PORT', 8787),
   publicUrl,
   /** 32+ characters; the secret encryption and token hash keys are derived from it */
   masterKey: env('ARNEX_MASTER_KEY', isProd ? undefined : 'dev-master-key-change-me-0123456789abcdef'),
-  store: env('ARNEX_STORE', process.env.APPWRITE_API_KEY ? 'appwrite' : 'file') as 'appwrite' | 'file',
-  appwrite: {
-    endpoint: env('APPWRITE_ENDPOINT', 'https://appwrite.example.com/v1').replace(/\/+$/, ''),
-    project: env('APPWRITE_PROJECT', 'arnexbrain'),
-    apiKey: process.env.APPWRITE_API_KEY ?? '',
-    database: env('APPWRITE_DATABASE', 'arnexbrain'),
-  },
-  /** Comma-separated; if empty, any account in the Appwrite project can sign in */
-  allowedEmails: (process.env.ARNEX_ALLOWED_EMAILS ?? '')
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean),
-  /** Local admin for the file store (only when ARNEX_STORE=file) */
+  /** The panel's only account */
   localAdmin: {
-    email: process.env.ARNEX_LOCAL_ADMIN_EMAIL ?? '',
-    password: process.env.ARNEX_LOCAL_ADMIN_PASSWORD ?? '',
+    email: process.env.ARNEX_LOCAL_ADMIN_EMAIL || (demo ? 'demo@example.com' : ''),
+    password: process.env.ARNEX_LOCAL_ADMIN_PASSWORD || (demo ? 'arnexbrain-demo' : ''),
   },
+  demo,
   skillsDir: path.resolve(repoRoot, env('SKILLS_DIR', 'skills')),
   /** Knowledge document seeds (knowledge/*.md); imported at startup if missing from the store */
   knowledgeDir: path.resolve(repoRoot, env('KNOWLEDGE_DIR', 'knowledge')),
@@ -82,23 +73,14 @@ export const config = {
   repoRoot,
 };
 
+// An install of 0.1 that kept its data in Appwrite must not come up on an empty database
+if ((process.env.ARNEX_STORE ?? '').trim().toLowerCase() === 'appwrite' || (process.env.APPWRITE_API_KEY && !process.env.ARNEX_STORE)) {
+  throw new Error(
+    'This install is configured for Appwrite storage, which was removed in 0.2: data now lives in a SQLite database in DATA_DIR. ' +
+      'Restore your latest backup into it (install.sh --restore), after removing ARNEX_STORE and the APPWRITE_ variables from .env.',
+  );
+}
+
 if (config.masterKey.length < 32) {
   throw new Error('ARNEX_MASTER_KEY must be at least 32 characters');
 }
-
-/**
- * Configuration problems that must be announced loudly at startup but must not stop the server.
- * There is no fail-closed behaviour: the owner must not be locked out of their own panel.
- */
-export function securityWarnings(c: Pick<typeof config, 'isProd' | 'store' | 'allowedEmails'> = config): string[] {
-  const out: string[] = [];
-  if (c.isProd && c.store === 'appwrite' && c.allowedEmails.length === 0) {
-    out.push(
-      'ARNEX_ALLOWED_EMAILS is empty: ANYONE with an account in the Appwrite project can enter the panel and reach the Vault, skill keys and OAuth consent. ' +
-        'Set ARNEX_ALLOWED_EMAILS=<your email> now and restart.',
-    );
-  }
-  return out;
-}
-
-for (const w of securityWarnings()) console.warn(`\n[SECURITY WARNING] ${w}\n`);

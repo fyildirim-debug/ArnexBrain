@@ -5,7 +5,7 @@ import { factMac } from '../crypto.js';
  * HMAC-SHA256 (separate key derived from ARNEX_MASTER_KEY) over [id, key, text, category, project,
  * tags, pinned, source, revision, createdAt, updatedAt]. It is keyed: the text of a permanently deleted
  * fact cannot be guessed by dictionary attack against the id/digest. Dates are normalized to ISO (Z):
- * Appwrite returns the same instant in "+00:00" form.
+ * row stamps carry the same instant in "+00:00" form.
  */
 export interface FactLike {
   id: string;

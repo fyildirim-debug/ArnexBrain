@@ -5,7 +5,7 @@ import { redactText } from '../redact.js';
 
 /**
  * Codex CLI wrapper: ChatGPT account login (device code), login status and logout.
- * The child process does NOT inherit the server's environment: secrets such as ARNEX_MASTER_KEY and APPWRITE_API_KEY
+ * The child process does NOT inherit the server's environment: secrets such as ARNEX_MASTER_KEY and the admin password
  * never reach Codex or the model it runs. Only the variables below are passed through.
  */
 const PASS_ENV = ['PATH', 'LANG', 'LC_ALL', 'TZ', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'SSL_CERT_FILE', 'SSL_CERT_DIR'];

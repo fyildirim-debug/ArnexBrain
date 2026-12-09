@@ -90,6 +90,7 @@ export function App() {
   if (!user) {
     return (
       <Login
+        demo={info?.demo}
         onLogin={(u) => {
           setUser(u);
           const next = new URLSearchParams(window.location.search).get('next');
@@ -152,6 +153,11 @@ export function App() {
           {navItem('/audit', 'Audit log', path === '/audit')}
           {navItem('/settings', 'Settings', path === '/settings')}
         </nav>
+        {info.demo && (
+          <p className="demo-note" role="note">
+            <b>Read-only demo.</b> Sample data; changes are refused.
+          </p>
+        )}
         <div className="who">
           <span>Signed in</span>
           <b>{user.email}</b>

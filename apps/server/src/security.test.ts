@@ -54,17 +54,17 @@ describe('secret scrubbing', () => {
 
 describe('MCP: direct calls and routing', () => {
   let client: Client;
-  let store: import('./store/file.js').FileStore;
+  let store: import('./store/sqlite.js').SqliteStore;
 
   beforeAll(async () => {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { VaultService } = await import('./vault/service.js');
     const { vaultSkill } = await import('./vault/skill.js');
     const { SkillRegistry } = await import('./skills/registry.js');
     const { SkillRunner } = await import('./skills/runner.js');
     const { buildMcpServer } = await import('./skills/mcp.js');
     process.env.SKILLS_DIR = path.join(dir, 'skills');
-    store = new FileStore(path.join(dir, 'mcp.json'));
+    store = new SqliteStore(path.join(dir, 'mcp.db'));
     await store.init();
     const vault = new VaultService(store);
     const registry = new SkillRegistry(store, [vaultSkill(vault)]);
@@ -122,10 +122,10 @@ describe('MCP: direct calls and routing', () => {
 
 describe('trash bins', () => {
   it('a deleted knowledge document goes to the trash; deleting a memory entry deletes no document', async () => {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { KnowledgeService } = await import('./knowledge/service.js');
-    const store = new FileStore(path.join(dir, 'trash.json'));
+    const store = new SqliteStore(path.join(dir, 'trash.db'));
     await store.init();
     const memory = new MemoryService(store);
     const knowledge = new KnowledgeService(store, memory);
@@ -147,9 +147,9 @@ describe('trash bins', () => {
   });
 
   it('a long history stays within the column limit and does not break the entry', async () => {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
-    const store = new FileStore(path.join(dir, 'history.json'));
+    const store = new SqliteStore(path.join(dir, 'history.db'));
     await store.init();
     const memory = new MemoryService(store);
     const long = (i: number) => `Long entry ${i} ` + 'detailed description text '.repeat(22);
@@ -166,9 +166,9 @@ describe('trash bins', () => {
   });
 
   it('similar facts of different projects do not overwrite each other; a secret is not written to memory', async () => {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
-    const store = new FileStore(path.join(dir, 'dedupe.json'));
+    const store = new SqliteStore(path.join(dir, 'dedupe.db'));
     await store.init();
     const memory = new MemoryService(store);
     await memory.save({ text: 'The Acme project uses Appwrite.', project: 'Acme' });
@@ -191,13 +191,13 @@ describe('second brain', () => {
   const modelReply = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
 
   async function setup(name: string) {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { VaultService } = await import('./vault/service.js');
     const { KnowledgeService } = await import('./knowledge/service.js');
     const { MemoryAiControl } = await import('./memory/control.js');
     const { encrypt } = await import('./crypto.js');
-    const store = new FileStore(path.join(dir, `${name}.json`));
+    const store = new SqliteStore(path.join(dir, `${name}.db`));
     await store.init();
     const memory = new MemoryService(store);
     const vault = new VaultService(store);
@@ -317,14 +317,13 @@ describe('second brain', () => {
 
 describe('panel and OAuth limits', () => {
   it('large DCR metadata does not break registration, a cross-origin request is rejected, login attempts are limited', async () => {
-    process.env.ARNEX_STORE = 'file';
     process.env.PUBLIC_URL = 'http://localhost:9999';
     process.env.DATA_DIR = path.join(dir, 'panel-data');
     process.env.ARNEX_LOCAL_ADMIN_EMAIL = 'admin@example.com';
     process.env.ARNEX_LOCAL_ADMIN_PASSWORD = 'pw-secret';
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { registerClient } = await import('./oauth/service.js');
-    const store = new FileStore(path.join(dir, 'dcr.json'));
+    const store = new SqliteStore(path.join(dir, 'dcr.db'));
     await store.init();
     const { client } = await registerClient(store, { redirect_uris: ['https://claude.ai/cb'], client_name: 'x', huge: 'a'.repeat(10_000) });
     expect(client.metadata).toEqual({});
@@ -352,12 +351,12 @@ describe('continuous brain scheduler', () => {
   const reply = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
 
   async function setup(name: string) {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { VaultService } = await import('./vault/service.js');
     const { MemoryAiControl } = await import('./memory/control.js');
     const { encrypt } = await import('./crypto.js');
-    const store = new FileStore(path.join(dir, `${name}.json`));
+    const store = new SqliteStore(path.join(dir, `${name}.db`));
     await store.init();
     const memory = new MemoryService(store);
     const vault = new VaultService(store);
@@ -481,12 +480,12 @@ describe('pace adapted to the quota', () => {
   });
 
   async function setup(name: string) {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { VaultService } = await import('./vault/service.js');
     const { MemoryAiControl } = await import('./memory/control.js');
     const { encrypt } = await import('./crypto.js');
-    const store = new FileStore(path.join(dir, `${name}.json`));
+    const store = new SqliteStore(path.join(dir, `${name}.db`));
     await store.init();
     const memory = new MemoryService(store);
     const vault = new VaultService(store);
@@ -662,11 +661,11 @@ describe('theme summaries and fair rotation', () => {
   });
 
   async function setup(name: string) {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { VaultService } = await import('./vault/service.js');
     const { MemoryAiControl } = await import('./memory/control.js');
-    const store = new FileStore(path.join(dir, `${name}.json`));
+    const store = new SqliteStore(path.join(dir, `${name}.db`));
     await store.init();
     const memory = new MemoryService(store);
     const vault = new VaultService(store);
@@ -863,11 +862,11 @@ describe('neuron map and themes', () => {
   });
 
   it('summarises a cluster, links the clear relations inside it and puts the theme into the question context', async () => {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { VaultService } = await import('./vault/service.js');
     const { MemoryAiControl } = await import('./memory/control.js');
-    const store = new FileStore(path.join(dir, 'themes.json'));
+    const store = new SqliteStore(path.join(dir, 'themes.db'));
     await store.init();
     const memory = new MemoryService(store);
     const vault = new VaultService(store);
@@ -900,7 +899,7 @@ describe('automatic activity journal', () => {
   });
 
   it('writes an MCP call to the journal; the brain processes the journal into memory and puts it back when there is no model', async () => {
-    const { FileStore } = await import('./store/file.js');
+    const { SqliteStore } = await import('./store/sqlite.js');
     const { MemoryService } = await import('./memory/service.js');
     const { VaultService } = await import('./vault/service.js');
     const { vaultSkill } = await import('./vault/skill.js');
@@ -908,7 +907,7 @@ describe('automatic activity journal', () => {
     const { SkillRegistry } = await import('./skills/registry.js');
     const { SkillRunner } = await import('./skills/runner.js');
     const { buildMcpServer } = await import('./skills/mcp.js');
-    const store = new FileStore(path.join(dir, 'journal.json'));
+    const store = new SqliteStore(path.join(dir, 'journal.db'));
     await store.init();
     const memory = new MemoryService(store);
     const vault = new VaultService(store);

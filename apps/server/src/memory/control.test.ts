@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { VaultService } from '../vault/service.js';
 import { MemoryService } from './service.js';
 import { MemoryAiControl } from './control.js';
@@ -10,12 +10,12 @@ import { memoryRoutes } from '../routes/memory.js';
 import { encrypt } from '../crypto.js';
 import { rmTemp } from '../test/tmp.js';
 
-let dir: string, store: FileStore, memory: MemoryService, control: MemoryAiControl;
+let dir: string, store: SqliteStore, memory: MemoryService, control: MemoryAiControl;
 /** The same tests also run with storage v3 on (ARNEX_STORAGE_V3_TEST=on) */
 const V3 = process.env.ARNEX_STORAGE_V3_TEST === 'on';
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-ai-control-'));
-  store = new FileStore(path.join(dir, 'store.json')); await store.init();
+  store = new SqliteStore(path.join(dir, 'store.db')); await store.init();
   memory = new MemoryService(store);
   const vault = new VaultService(store);
   await vault.create({ type: 'api_key', title: 'OpenCode Go', fields: { service: 'OpenCode Go', key: 'test-private-value' } });

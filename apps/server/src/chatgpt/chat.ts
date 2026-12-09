@@ -14,7 +14,7 @@ import { redactText } from '../redact.js';
  *
  * Codex is a coding AGENT and the brain hands it memory entries as data. So that text inside an entry
  * cannot make the agent do work, every call is locked down:
- *  - the child process does NOT inherit the server's environment (CodexCli.env: ARNEX_MASTER_KEY, APPWRITE_API_KEY ... are not passed),
+ *  - the child process does NOT inherit the server's environment (CodexCli.env: ARNEX_MASTER_KEY, the admin password ... are not passed),
  *  - shell, apps, plugins, browser, computer use, sub-agents and image generation are off,
  *  - web search is off, the file system is read-only (`--sandbox read-only`),
  *  - the working folder is an empty per-call folder, the session is not written to disk (`--ephemeral`), and it is deleted afterwards.

@@ -2,17 +2,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { encrypt } from '../crypto.js';
 import { REDACTED } from '../redact.js';
 import { DISCARD_TTL_MS, REVIEW_LIMIT, REVIEW_TTL_MS, ReviewQueue, matchesSnapshot, recordHash, sameRecord, sanitizeAction, type ReviewItem } from './review.js';
 import type { MemoryEntry } from './service.js';
 import { rmTemp } from '../test/tmp.js';
 
-let dir: string, store: FileStore, queue: ReviewQueue;
+let dir: string, store: SqliteStore, queue: ReviewQueue;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-review-'));
-  store = new FileStore(path.join(dir, 'store.json'));
+  store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   queue = new ReviewQueue(store);
 });

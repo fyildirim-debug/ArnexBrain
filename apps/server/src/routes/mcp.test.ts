@@ -15,7 +15,7 @@ process.env.SKILLS_DIR = path.join(dir, 'skills');
 process.env.RUNTIME_DIR = path.join(dir, 'runtime');
 
 let app: Hono;
-let store: import('../store/file.js').FileStore;
+let store: import('../store/sqlite.js').SqliteStore;
 const base = 'http://localhost:8787';
 
 afterAll(async () => {
@@ -25,13 +25,13 @@ afterAll(async () => {
 });
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { SkillRegistry } = await import('../skills/registry.js');
   const { SkillRunner } = await import('../skills/runner.js');
   const { manifestSchema } = await import('../skills/manifest.js');
   const { hashSecret } = await import('../crypto.js');
   const { mcpRoutes } = await import('./mcp.js');
-  store = new FileStore(path.join(dir, 's.json'));
+  store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   const manifest = manifestSchema.parse({ name: 'probe', title: 'Probe', description: 'x', kind: 'builtin', tools: [{ name: 'ping', description: 'replies', readOnly: true }] });
   const registry = new SkillRegistry(store, [{

@@ -321,7 +321,7 @@ export class MemoryService {
   /**
    * In-memory copy of all entries. Listed once at startup (or when invalidate() asks for it explicitly);
    * each write updates only the entry written. With thousands of entries there is no need to re-list
-   * the whole table after every write (hundreds of requests on Appwrite).
+   * the whole table after every write.
    */
   private cache: { at: number; entries: MemoryEntry[] } | null = null;
   private loadingAll: Promise<MemoryEntry[]> | null = null;
@@ -415,7 +415,7 @@ export class MemoryService {
    *  1. update/trash: the fresh head is read; if its revision or time differs from the cached one, StaleHead;
    *  2. if the head has no version or its content hash does not match, a baseline/reconcile version is written first;
    *  3. the new version is written (for trash, the previous state) — on a retry same id, same hash: success;
-   *  4. the head changes with CAS (create POST, update PATCH + X-Appwrite-Timestamp, trash DELETE);
+   *  4. the head changes with CAS (create only if missing, update and trash only if the stamp is unchanged);
    *     on an ambiguous network error the head is re-read; if the version is linked to the head, success;
    *  5. derived records (alias, edge) are best effort; if they cannot be written a repair job is left.
    * A version that could not be linked to a head is orphaned; it stays out of history and the integrity check reports it.
@@ -1245,7 +1245,7 @@ export class MemoryService {
   /**
    * Reads by id or key. Only an argument that looks like a row id (32 hex) is read directly as a row;
    * long or free-form keys are not mistaken for a row id and sent to the store
-   * (Appwrite rejects an id longer than 36 characters with 400); they are looked up in the key field.
+   * (a row id is at most 36 characters); they are looked up in the key field.
    */
   async get(id: string): Promise<MemoryEntry> {
     const ref = String(id ?? '').trim();

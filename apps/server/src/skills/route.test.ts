@@ -31,7 +31,7 @@ fs.writeFileSync(
 
 let client: Client;
 let registry: SkillRegistry;
-let store: import('../store/file.js').FileStore;
+let store: import('../store/sqlite.js').SqliteStore;
 const warnings: string[] = [];
 const calls: string[] = [];
 const text = (r: unknown) => JSON.parse(((r as { content: Array<{ text: string }> }).content)[0]!.text) as Record<string, unknown>;
@@ -48,13 +48,13 @@ async function builtin(name: string, tools: Array<Record<string, unknown>>): Pro
 }
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { VaultService } = await import('../vault/service.js');
   const { vaultSkill } = await import('../vault/skill.js');
   const { SkillRegistry } = await import('./registry.js');
   const { SkillRunner } = await import('./runner.js');
   const { buildMcpServer } = await import('./mcp.js');
-  store = new FileStore(path.join(dir, 's.json'));
+  store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   const now = new Date().toISOString();
   // "aa_bb" + "cc" added from the panel (under the old rule) → the same full name as builtin "aa" + "bb_cc"

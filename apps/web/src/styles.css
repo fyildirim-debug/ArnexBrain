@@ -839,6 +839,31 @@ input[aria-invalid='true'] {
   text-transform: uppercase;
   color: var(--t-5);
 }
+.demo-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--vx-border);
+  background: var(--vx-soft);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--t-2);
+  text-wrap: pretty;
+}
+.demo-note b {
+  color: var(--vx);
+  font-weight: 500;
+}
+.demo-note code {
+  color: var(--t-1);
+  overflow-wrap: anywhere;
+}
+.side .demo-note {
+  margin-top: auto;
+  margin-right: var(--gutter);
+}
+.side .demo-note + .who {
+  margin-top: 0;
+}
 .err {
   font-size: 10px;
   letter-spacing: 0.18em;

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { VaultService } from '../vault/service.js';
 import { MemoryError, MemoryService, SOURCES, memoryKeySlug, type MemoryEntry } from './service.js';
 import { MemoryAiControl } from './control.js';
@@ -13,10 +13,10 @@ import { REDACTED } from '../redact.js';
 import { V3 } from '../store/schema.js';
 import { rmTemp } from '../test/tmp.js';
 
-let dir: string, store: FileStore, memory: MemoryService, control: MemoryAiControl;
+let dir: string, store: SqliteStore, memory: MemoryService, control: MemoryAiControl;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-approval-'));
-  store = new FileStore(path.join(dir, 'store.json'));
+  store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   memory = new MemoryService(store);
   const vault = new VaultService(store);

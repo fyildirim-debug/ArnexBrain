@@ -17,7 +17,7 @@ process.env.RUNTIME_DIR = path.join(dir, 'runtime');
 let client: Client;
 
 beforeAll(async () => {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { KnowledgeService } = await import('../knowledge/service.js');
   const { MemoryService } = await import('../memory/service.js');
   const { knowledgeSkill } = await import('../knowledge/skill.js');
@@ -25,7 +25,7 @@ beforeAll(async () => {
   const { SkillRunner } = await import('./runner.js');
   const { buildMcpServer } = await import('./mcp.js');
   process.env.SKILLS_DIR = path.join(dir, 'skills');
-  const store = new FileStore(path.join(dir, 's.json'));
+  const store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   const memory = new MemoryService(store);
   const knowledge = new KnowledgeService(store, memory);
@@ -113,12 +113,12 @@ describe('MCP knowledge surface', () => {
 
 describe('MCP image content', () => {
   it('the image of a builtin tool goes before the text and its full file goes as an attachment link', async () => {
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { SkillRegistry } = await import('./registry.js');
     const { SkillRunner } = await import('./runner.js');
     const { buildMcpServer } = await import('./mcp.js');
     const { manifestSchema } = await import('./manifest.js');
-    const store = new FileStore(path.join(dir, 'img.json'));
+    const store = new SqliteStore(path.join(dir, 'img.db'));
     await store.init();
     const manifest = manifestSchema.parse({ name: 'picture', title: 'Picture', description: 'd', kind: 'builtin', tools: [{ name: 'draw', description: 'draw', readOnly: true }] });
     const handlers = new Map([['draw', async () => ({ ok: true, text: 'done', images: [{ data: 'aGVsbG8=', mimeType: 'image/png' }], links: [{ uri: 'https://example.com/g/a.png', name: 'a.png', mimeType: 'image/png', description: 'full file' }] })]]);

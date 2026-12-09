@@ -77,9 +77,9 @@ describe('memory keys do not change', () => {
   });
 
   it('the key derived from the text of an entry saved without a key stays the same', async () => {
-    const { FileStore } = await import('../store/file.js');
+    const { SqliteStore } = await import('../store/sqlite.js');
     const { MemoryService } = await import('../memory/service.js');
-    const store = new FileStore(path.join(dir, 's.json'));
+    const store = new SqliteStore(path.join(dir, 's.db'));
     await store.init();
     const memory = new MemoryService(store);
     const cases: Array<[string, string]> = [

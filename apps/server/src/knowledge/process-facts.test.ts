@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { W } from '../store/rows.js';
 import { VaultService } from '../vault/service.js';
 import { MemoryService } from '../memory/service.js';
@@ -16,11 +16,11 @@ import { rmTemp } from '../test/tmp.js';
  * knowledge_memory_save without calling the model; text is optional (one of the two is required). The
  * same tests also run with storage v3 on (ARNEX_STORAGE_V3_TEST=on): facts are written under a single piece of evidence.
  */
-let dir: string, store: FileStore, memory: MemoryService, control: MemoryAiControl;
+let dir: string, store: SqliteStore, memory: MemoryService, control: MemoryAiControl;
 let call: (input: Record<string, unknown>) => Promise<{ ok: boolean; data: Record<string, unknown> }>;
 beforeEach(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-ingest-facts-'));
-  store = new FileStore(path.join(dir, 'store.json'));
+  store = new SqliteStore(path.join(dir, 'store.db'));
   await store.init();
   memory = new MemoryService(store);
   const vault = new VaultService(store);

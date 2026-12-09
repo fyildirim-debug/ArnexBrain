@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import JSZip from 'jszip';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { encrypt } from '../crypto.js';
 import { memoryRoutes } from './memory.js';
 import { StorageV3, attachStorage } from '../storage/v3.js';
@@ -30,7 +30,7 @@ const exportJson = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i
 
 it('conversations.json and zip are queued spread over time; the same chat is not taken twice', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
-  const store = new FileStore(path.join(dir, 's.json'));
+  const store = new SqliteStore(path.join(dir, 's.db'));
   await store.init();
   const storage = attachStorage(store, new StorageV3(store, { quiet: true }));
   await storage.boot({ backupOk: true });

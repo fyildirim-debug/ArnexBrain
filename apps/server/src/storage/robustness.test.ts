@@ -4,9 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { FileStore } from '../store/file.js';
-import { fakeAppwrite } from '../test/fake-appwrite.js';
-import { AppwriteStore } from '../store/appwrite.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { W, type StoredRow } from '../store/rows.js';
 import { V3 } from '../store/schema.js';
 import type { Store } from '../store/types.js';
@@ -46,8 +44,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function fileStore(name: string): Promise<FileStore> {
-  const store = new FileStore(path.join(dir, `${name}-${Math.random().toString(36).slice(2)}.json`));
+async function fileStore(name: string): Promise<SqliteStore> {
+  const store = new SqliteStore(path.join(dir, `${name}-${Math.random().toString(36).slice(2)}.db`));
   await store.init();
   return store;
 }
@@ -721,37 +719,5 @@ describe('no raw client input in evidence fields', () => {
     expect(row).toMatchObject({ state: 'rejected' });
     expect(String(row!.lastError).toLowerCase()).not.toContain('sup3rsecretvalue');
     expect(String(row!.lastError)).toContain('Rejected');
-  });
-});
-
-describe('if schema setup times out on the first boot', () => {
-  it('the legacy path continues (writes do not wait), it is retried in the same process resuming where it stopped, and v3 activates; what was written on the legacy path comes in with the migration', async () => {
-    const fake = fakeAppwrite({ columnDelay: 3 });
-    // The time runs out before the columns are ready (while Appwrite sets up ~120 columns in the background)
-    const store = new AppwriteStore(fake.api, { pollMs: 0, sleep: async () => undefined, timeoutMs: 0 });
-    const logs: string[] = [];
-    const storage = attachStorage(store, new StorageV3(store, { log: (l) => logs.push(l), schemaRetryMs: [20, 20, 20] }));
-    storage.expectBoot();
-    const memory = new MemoryService(store, { vectorPath: null });
-    // v3 was never set up: the write does not wait for boot (legacy path)
-    const started = Date.now();
-    await memory.save({ key: 'first-fact', text: 'Fact written while the schema is being set up.' });
-    expect(Date.now() - started).toBeLessThan(2000);
-    expect(await storage.boot({ backupOk: true })).toBe(false);
-    expect(storage.schema?.error).toMatch(/^504 /);
-    expect(logs.find((l) => l.startsWith('[storage] schema v3 not ready yet'))).toBeTruthy();
-    expect(logs.some((l) => l.startsWith('[storage] !!! schema v3 could not be set up'))).toBe(false);
-    expect(logs.some((l) => l.includes('resuming where it stopped'))).toBe(true);
-    // Retry: columns are ready, v3 activates; setup resumes where it stopped (columns are not recreated)
-    for (let i = 0; i < 200 && !storage.active; i++) await new Promise((r) => setTimeout(r, 20));
-    expect(storage.active).toBe(true);
-    expect(storage.schema).toMatchObject({ ok: true });
-    expect(storage.schema!.columns.created).toBe(0);
-    expect(await store.rows.get(V3.jobs, 'schema-v3')).not.toBeNull();
-    // A fact written on the legacy path shows up in the migration dry run (the gate waits on this boot)
-    expect((await payloadOf(store))?.state).toBe('planned');
-    await storage.migrator().apply();
-    expect((await new MemoryService(store, { vectorPath: null, storage }).history('first-fact')).map((h) => h.entry.text)).toEqual(['Fact written while the schema is being set up.']);
-    await storage.shutdown(100);
   });
 });

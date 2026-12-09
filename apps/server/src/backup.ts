@@ -201,7 +201,7 @@ export async function exportStore(store: Store, now = new Date(), opts: ExportOp
   for (const [name, rows] of Object.entries(tables)) counts[`tables.${name}`] = rows.length;
   if (bodies) counts['tables.episodes.bodies'] = bodies.included;
   return {
-    format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: now.toISOString(), store: config.store,
+    format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: now.toISOString(), store: 'sqlite',
     counts, memories, knowledge, vault, skillDefs, secrets, clients, audit,
     ...(Object.keys(tables).length ? { tables } : {}),
     ...(Object.keys(heads).length ? { memoryHeads: heads } : {}),
@@ -573,8 +573,8 @@ export type RestoreReport = Record<'memories' | 'knowledge' | 'vault' | 'skillDe
 /**
  * Restores a backup into a store (from the restore command only; there is no MCP tool). By default an existing
  * row is not overwritten and only missing ones are added; if `overwrite` is given explicitly, the version
- * in the backup is written. Audit rows are deduplicated by content fingerprint: Appwrite assigns a new id on
- * insert, so comparing ids would duplicate rows on a repeated restore.
+ * in the backup is written. Audit rows are deduplicated by content fingerprint, not by id: a row
+ * written without an id gets a new one, so comparing ids would duplicate rows on a repeated restore.
  */
 export async function restoreBackup(store: Store, data: BackupData, opts: { overwrite?: boolean } = {}): Promise<RestoreReport> {
   if (data?.format !== BACKUP_FORMAT) throw new Error('Backup format not recognized');

@@ -35,8 +35,9 @@ knows, and tells the brain what it learned.
 
 - **One memory for every client.** What you told Claude on your phone on Monday is there when
   Claude Code opens your project on Thursday, and when ChatGPT plans your week on Friday.
-- **Your server, your data.** The store is a JSON file on a Docker volume (or your own Appwrite
-  project). Embeddings are computed locally. Nothing is sent anywhere you did not configure.
+- **Your server, your data.** Everything is kept in one SQLite database on a Docker volume; there
+  is no database server to run. Embeddings are computed locally. Nothing is sent anywhere you did
+  not configure.
 - **Careful by design.** Facts are only written when they can be quoted from what you said,
   destructive changes need a second opinion, every version is kept, and secrets never end up in
   memory or chat.
@@ -77,8 +78,8 @@ version.
 | **Tool router** | `brain_route` picks the right tools for a request, so clients do not have to load every tool description. Optional. |
 | **Panel** | A web UI for everything above: browse and edit memory, a neuron map of how entries connect, the review queue, usage, backups, connected clients and an audit log. |
 
-Everything is one Docker image. Data lives in a Docker volume (a JSON store) or in an
-[Appwrite](https://appwrite.io) project if you already run one.
+Everything is one Docker image. Data lives in a SQLite database on a Docker volume: nothing else
+has to be installed or run next to it.
 
 ---
 
@@ -285,7 +286,6 @@ The installer measures the machine, recommends what fits, and asks before it cha
 - **Semantic search**: `full` (bge-m3, about 1.5 GB RAM), `small` (e5-small, about 400 MB) or `off`.
   On a small server it recommends the small model or keyword search only.
 - **Image generation**, **web reading**, **tool router**, **API editor**: each one on or off.
-- **Storage**: local file store or Appwrite.
 - **Address**: with a domain it adds Caddy and a Let's Encrypt certificate; without one it serves
   plain HTTP on a port.
 - **Swap**: offers a 2 GB swap file when memory is tight, because the image build needs about 2 GB.
@@ -450,10 +450,8 @@ documents every setting.
 |---|---|
 | `PUBLIC_URL` | Public root URL (OAuth issuer) |
 | `ARNEX_MASTER_KEY` | 32+ random characters; encrypts the vault |
-| `ARNEX_STORE` | `file` or `appwrite` |
-| `ARNEX_LOCAL_ADMIN_EMAIL`, `ARNEX_LOCAL_ADMIN_PASSWORD` | Panel login for the file store |
-| `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_API_KEY`, `APPWRITE_DATABASE` | Appwrite connection, when `ARNEX_STORE=appwrite` |
-| `ARNEX_ALLOWED_EMAILS` | Appwrite accounts allowed into the panel; empty means every account in the project |
+| `ARNEX_LOCAL_ADMIN_EMAIL`, `ARNEX_LOCAL_ADMIN_PASSWORD` | Panel login |
+| `DATA_DIR` | Folder of the database (`arnex.db`) and the backups; a volume in Docker |
 | `ARNEX_SEMANTIC`, `ARNEX_EMBED_MODEL` | Semantic search on/off and `bge-m3` or `e5-small` |
 | `ARNEX_DISABLED_SKILLS` | Built-in skills to leave out: `image`, `web`, `router` |
 | `ARNEX_API_EDITOR` | Panel editor for custom API skills, `on` or `off` |
@@ -466,6 +464,22 @@ documents every setting.
 | `TOOL_TIMEOUT_MS`, `TOOL_OUTPUT_LIMIT` | Per-call timeout and output cap for tools |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL` | Token lifetimes in seconds (default one hour and 30 days) |
 | `ARNEX_MAX_CLIENTS` | Upper bound of live OAuth clients |
+| `ARNEX_DEMO` | `on` turns the install into a read-only demo, see below |
+
+### Demo mode
+
+`ARNEX_DEMO=on` makes an install a public showcase. Use it on a separate, empty install: never on
+one that holds your own data.
+
+- The login is published: the login page shows it and fills it in. Without
+  `ARNEX_LOCAL_ADMIN_EMAIL` and `ARNEX_LOCAL_ADMIN_PASSWORD` it is `demo@example.com` /
+  `arnexbrain-demo`.
+- An empty install is filled with fictional sample data on the first start: memory entries with
+  links and themes, vault records with placeholder secrets, documents, an API skill and a few
+  connected clients.
+- Every page can be opened and nothing can be changed: writes are answered with `403`.
+- The MCP endpoint and the OAuth flow are off, model providers are not called and the background
+  brain does not run.
 
 ---
 
@@ -491,8 +505,8 @@ push the good ones out. It notices: a backup that holds much more than the newes
 and starts the server again. Rows that already exist are left alone; `--overwrite` writes the
 backup's version over them. A backup opens only with the `ARNEX_MASTER_KEY` it was written with.
 
-Without the installer, the same command runs in a one-off container (stop the server first; with
-the file store it keeps the data in memory and would write over the restored store):
+Without the installer, the same command runs in a one-off container (stop the server first: it
+keeps what it has read in memory and would go on serving that):
 
 ```bash
 docker compose stop arnexbrain
@@ -513,7 +527,7 @@ date expressions), and the multilingual embedding models cover the rest.
 
 ```bash
 corepack enable && pnpm install
-cp .env.example .env    # ARNEX_STORE=file, set an admin login; PUBLIC_URL=http://localhost:8787
+cp .env.example .env    # set an admin login; PUBLIC_URL=http://localhost:8787
 pnpm dev                # server on :8787, panel on :5173
 pnpm typecheck && pnpm test
 pnpm --filter @arnexbrain/server memory:eval    # retrieval quality against eval/memory-cases.json

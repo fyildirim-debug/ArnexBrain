@@ -14,13 +14,13 @@ afterAll(() => rmTemp(dir));
 afterEach(() => vi.unstubAllGlobals());
 
 async function setup(name: string, withAi = false) {
-  const { FileStore } = await import('../store/file.js');
+  const { SqliteStore } = await import('../store/sqlite.js');
   const { MemoryService } = await import('./service.js');
   const { KnowledgeService } = await import('../knowledge/service.js');
   const { VaultService } = await import('../vault/service.js');
   const { MemoryAiService } = await import('./ai.js');
   const { knowledgeSkill } = await import('../knowledge/skill.js');
-  const store = new FileStore(path.join(dir, `${name}.json`));
+  const store = new SqliteStore(path.join(dir, `${name}.db`));
   await store.init();
   const memory = new MemoryService(store);
   const fetcher = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answer: 'model answer', memoryKeys: [] }) } }] })));

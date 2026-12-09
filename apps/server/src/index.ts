@@ -20,6 +20,7 @@ import { CodexAccount, CodexCli } from './image/codex.js';
 import { ImageService } from './image/service.js';
 import { imageSkill } from './image/skill.js';
 import { webSkill } from './web/skill.js';
+import { seedDemo } from './demo/seed.js';
 
 /** Process and container (cgroup v2) memory usage, MB */
 function memoryLine(): string {
@@ -56,7 +57,8 @@ async function main(): Promise<void> {
   // ChatGPT (Codex CLI) session: on the persistent disk (RUNTIME_DIR/codex), logged in from the Images page of the
   // panel with a device code. Both the image skill and the brain's ChatGPT provider use the same session
   const codexAccount = new CodexAccount(new CodexCli({ bin: config.codexBin, home: config.codexHome }));
-  memoryAiControl.attachChatGpt(codexAccount, { effort: config.chatgptEffort });
+  // Demo: no model provider and no background brain; a visitor must not be able to start outbound work
+  if (!config.demo) memoryAiControl.attachChatGpt(codexAccount, { effort: config.chatgptEffort });
   memoryAiControl.cliHold = () => (backups.busy ? 'backup running' : null);
   // In the first 6 minutes after startup the memory usage is logged every 20 seconds: how close the peak of the startup
   // backup gets to the container limit (crash diagnosis; if the process dies the last line shows the peak)
@@ -64,14 +66,16 @@ async function main(): Promise<void> {
   memoryLog.unref();
   setTimeout(() => clearInterval(memoryLog), 6 * 60_000).unref();
   // The brain's provider may be ChatGPT: the status of the Codex session is logged at startup
-  void codexAccount.status().then((st) => console.log(`[chatgpt] ${st.installed ? `Codex CLI · ${st.loggedIn ? `logged in${st.plan ? ` (${st.plan})` : ''}` : 'not logged in'}` : st.detail}`)).catch(() => undefined);
+  if (!config.demo) void codexAccount.status().then((st) => console.log(`[chatgpt] ${st.installed ? `Codex CLI · ${st.loggedIn ? `logged in${st.plan ? ` (${st.plan})` : ''}` : 'not logged in'}` : st.detail}`)).catch(() => undefined);
   // v3 boot starts as soon as the backup finishes (it does not depend on the steps below): writes waiting in the
   // startup window continue immediately once it is activated
   const storageBoot = storage ? firstBackup.then((file) => storage.boot({ backupOk: !!file }).catch((err: Error) => { console.error('[storage] !!! v3 boot failed:', err.message); return false; })) : firstBackup.then(() => false);
-  await memoryAiControl.activateBackgroundOnce().catch((err: Error) => console.warn('[memory-ai] could not activate the background:', err.message));
-  await memoryAiControl.activateContinuousOnce().catch((err: Error) => console.warn('[memory-ai] could not activate continuous organizing:', err.message));
-  await memoryAiControl.activateAdaptiveOnce().catch((err: Error) => console.warn('[memory-ai] could not activate the adaptive pace:', err.message));
-  await memoryAiControl.activateBudgetOnce().catch((err: Error) => console.warn('[memory-ai] could not apply the budget plan:', err.message));
+  if (!config.demo) {
+    await memoryAiControl.activateBackgroundOnce().catch((err: Error) => console.warn('[memory-ai] could not activate the background:', err.message));
+    await memoryAiControl.activateContinuousOnce().catch((err: Error) => console.warn('[memory-ai] could not activate continuous organizing:', err.message));
+    await memoryAiControl.activateAdaptiveOnce().catch((err: Error) => console.warn('[memory-ai] could not activate the adaptive pace:', err.message));
+    await memoryAiControl.activateBudgetOnce().catch((err: Error) => console.warn('[memory-ai] could not apply the budget plan:', err.message));
+  }
   const memoryAi = memoryAiControl.ai;
   // Prepare the vectors in the background: the first question must not wait for thousands of entries to be embedded
   setTimeout(() => {
@@ -83,6 +87,7 @@ async function main(): Promise<void> {
   if (storage) backups.afterRun = () => storage.daily().catch((err: Error) => console.error('[storage] !!! daily storage job failed:', err.message));
   void storageBoot.then(() => {
     backups.start();
+    if (config.demo) return;
     setInterval(() => { void memoryAiControl.tick().catch((err: Error) => console.error('[memory-ai] Automatic organizing failed:', err.message)); }, 60_000).unref();
     void memoryAiControl.activateModelBenchOnce().catch((err: Error) => console.warn('[memory-ai] could not schedule the model benchmark:', err.message));
   });
@@ -109,6 +114,13 @@ async function main(): Promise<void> {
   // The install block (knowledge_install) describes the capabilities from the live skill list; it writes no project information
   knowledge.setCapabilities(() => registry.list().map((s) => ({ name: s.manifest.name, title: s.manifest.title, description: s.manifest.description, tools: s.manifest.tools.map((t) => `${s.manifest.name}_${t.name}`) })));
   const runner = new SkillRunner(store);
+  if (config.demo) {
+    // The themes live in the v3 tables: wait for them before writing
+    await storageBoot;
+    const added = await seedDemo({ store, memory, vault, knowledge, registry });
+    const parts = Object.entries(added).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
+    console.log(`[demo] read-only demo · login ${config.localAdmin.email} · ${parts.length ? `added ${parts.join(', ')}` : 'data already in place'}`);
+  }
   const app = createApp({ store, registry, runner, vault, knowledge, memory, memoryAiControl, image: off('image') ? undefined : image });
 
   // Image retention: unpinned images and temporary files 30 days (ARNEX_IMAGE_RETENTION_DAYS) past their last change
@@ -126,13 +138,17 @@ async function main(): Promise<void> {
   // On shutdown, write the accumulated usage statistics (so they are not lost on a deploy restart)
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
-      void Promise.allSettled([memory.flushUsage(), memory.semantic.save(), memory.hints.save(), memoryAiControl.journal.save(), storage?.shutdown(4000)]).finally(() => process.exit(0));
+      void Promise.allSettled([memory.flushUsage(), memory.semantic.save(), memory.hints.save(), memoryAiControl.journal.save(), storage?.shutdown(4000)]).finally(() => {
+        // Folds the write-ahead log into the database file, so a copy of that one file is complete
+        store.close();
+        process.exit(0);
+      });
       setTimeout(() => process.exit(0), 5000).unref();
     });
   }
 
   serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, (info) => {
-    console.log(`ArnexBrain ${config.publicUrl} (port ${info.port}) · store: ${config.store}`);
+    console.log(`ArnexBrain ${config.publicUrl} (port ${info.port}) · store: sqlite`);
     console.log(`skills: ${registry.list().map((s) => `${s.manifest.name}(${s.tools.size})`).join(', ') || '(none)'}`);
   });
 }

@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { fakeAppwrite } from '../test/fake-appwrite.js';
-import { FileStore } from '../store/file.js';
+import { SqliteStore } from '../store/sqlite.js';
 import { W } from '../store/rows.js';
 import { V3 } from '../store/schema.js';
 import type { Store } from '../store/types.js';
@@ -18,12 +17,11 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arnex-facts-'));
 afterAll(() => rmTemp(dir));
 
 const kinds: Array<[string, () => Promise<Store>]> = [
-  ['FileStore', async () => {
-    const s = new FileStore(path.join(dir, `f-${Math.random().toString(36).slice(2)}.json`));
+  ['SqliteStore', async () => {
+    const s = new SqliteStore(path.join(dir, `f-${Math.random().toString(36).slice(2)}.db`));
     await s.init();
     return s;
   }],
-  ['AppwriteStore (fake REST)', async () => fakeAppwrite().store()],
 ];
 
 async function setup(make: () => Promise<Store>) {
