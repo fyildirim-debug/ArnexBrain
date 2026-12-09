@@ -221,6 +221,15 @@ describe('permanent delete is a real deletion', () => {
     expect(await storage.activate()).toBe(true);
     const memory = new MemoryService(store, { vectorPath: null, storage });
     expect((await memory.deleted()).map((d) => d.entry.text)).toEqual(['A very private fact text XYZ, second version.']);
+    // Every stored secret in readable form. Compressed values are unpacked first: checked as base64
+    // they could never show the text, and now and then contain any three letters by chance.
+    const readable = (value: string): string => {
+      let plain: string;
+      try { plain = decrypt(value); } catch { return ''; }
+      return plain.startsWith('gzip:') ? gunzipSync(Buffer.from(plain.slice(5), 'base64')).toString('utf8') : plain;
+    };
+    const storedText = async (): Promise<string> => JSON.stringify((await store.listSecrets()).map((r) => readable(r.value)));
+    expect(await storedText()).toContain('private fact text');
     await memory.purgeDeleted(e.id);
     expect(await memory.deleted()).toEqual([]);
     // Legacy blobs: trash deleted; in history and the merge backup the text was replaced with the marker (structure kept)
@@ -234,8 +243,7 @@ describe('permanent delete is a real deletion', () => {
       const entry = JSON.parse(decrypt(b.value)) as { id: string; text: string };
       expect(entry.text).toBe(entry.id === e.id ? PURGED_TEXT : 'Other fact.');
     }
-    const secrets = JSON.stringify(await Promise.all((await store.listSecrets()).map(async (r) => { try { return decrypt(r.value); } catch { return ''; } })));
-    expect(secrets).not.toContain('XYZ');
+    expect(await storedText()).not.toContain('private fact text');
     // Back to the legacy path from the panel: not in the trash, cannot be restored
     await storage.setMode('legacy');
     const m2 = new MemoryService(store, { vectorPath: null, storage });
@@ -250,7 +258,7 @@ describe('permanent delete is a real deletion', () => {
     await storage.setMode('v3');
     const m3 = new MemoryService(store, { vectorPath: null, storage });
     await expect(m3.get('secret-fact')).rejects.toThrow();
-    expect(JSON.stringify(await m3.history(e.id))).not.toContain('XYZ');
+    expect(JSON.stringify(await m3.history(e.id))).not.toContain('private fact text');
     await storage.migrator().dryRun();
     await storage.migrator().apply();
     for (const r of await storage.versions.forFact(e.id)) if (r.op !== 'purge') expect(VersionRepo.decode(r)!.text).toBe(PURGED_TEXT);
