@@ -544,6 +544,9 @@ Report vulnerabilities privately, see [SECURITY.md](SECURITY.md). In short:
 
 See [CHANGELOG.md](CHANGELOG.md) and the [releases](https://github.com/fyildirim-debug/ArnexBrain/releases).
 
+A release is cut from `main`: raise `version` in `package.json`, add its section to `CHANGELOG.md` and
+push. Once CI passes, the commit is tagged and published with that section as the release notes.
+
 ## License
 
 [AGPL-3.0](LICENSE). If you run a modified version as a network service, you must offer its

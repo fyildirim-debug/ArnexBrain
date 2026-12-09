@@ -62,3 +62,29 @@ jobs:
           node-version: 22
       - name: Dependency audit (production, high and above)
         run: pnpm audit --prod --audit-level high
+
+  # Publishes a GitHub release when main carries a version that has none yet. To release: raise
+  # "version" in package.json, add a "## [x.y.z] - date" section to CHANGELOG.md and push to main.
+  # Once the two jobs above pass, the commit is tagged vx.y.z and that changelog section becomes
+  # the release notes. A version that is already released is left alone.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [gate, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release if this version has none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released"
+            exit 0
+          fi
+          bash scripts/release-notes.sh "$version" > notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "ArnexBrain $version" --notes-file notes.md
