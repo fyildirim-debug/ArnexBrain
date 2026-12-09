@@ -45,9 +45,9 @@ knows, and tells the brain what it learned.
   used for the optional background work, and you pick which one.
 
 <p align="center">
-  <a href="docs/media/arnexbrain-promo.mp4"><img src="docs/media/arnexbrain-promo.gif" alt="A one-minute tour of ArnexBrain: memory search, the neuron map, the vault and the one-command install" width="100%" /></a>
+  <a href="docs/media/arnexbrain-promo.mp4?raw=true"><img src="docs/media/arnexbrain-promo.gif" alt="A one-minute tour of ArnexBrain: memory search, the neuron map, the vault and the one-command install" width="100%" /></a>
   <br />
-  <sub><a href="docs/media/arnexbrain-promo.mp4">▶ Watch the one-minute tour, with sound</a></sub>
+  <sub>A 16-second preview. <a href="docs/media/arnexbrain-promo.mp4?raw=true">Download the full one-minute tour with sound (MP4, 6 MB)</a></sub>
 </p>
 
 ---
