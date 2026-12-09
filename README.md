@@ -44,6 +44,12 @@ knows, and tells the brain what it learned.
 - **No model needed to remember or recall.** Storing and searching are plain code. A model is only
   used for the optional background work, and you pick which one.
 
+<p align="center">
+  <a href="docs/media/arnexbrain-promo.mp4"><img src="docs/media/arnexbrain-promo.gif" alt="A one-minute tour of ArnexBrain: memory search, the neuron map, the vault and the one-command install" width="100%" /></a>
+  <br />
+  <sub><a href="docs/media/arnexbrain-promo.mp4">▶ Watch the one-minute tour, with sound</a></sub>
+</p>
+
 ---
 
 ## In practice
