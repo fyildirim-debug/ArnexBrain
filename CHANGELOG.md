@@ -4,6 +4,25 @@ All notable changes to ArnexBrain are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-14
+
+### Security
+
+- **Hono 4.13.27.** It carries the router and validator security fixes published on 2026-12-14,
+  among them one where a trailing slash could skip the middleware in front of a route. ArnexBrain
+  was not affected: it does not use the affected validator, `mount` or `except` helpers, and its
+  panel API refused a request without a session in every path spelling before the update as well.
+- A new test walks every registered panel API route and checks that none answers without a
+  session, whether the path ends in a slash, doubles one, changes case or carries an encoded
+  character. A route added later is covered without touching the test.
+
+### Changed
+
+- Dependencies are at their newest compatible versions: React 19.3.1, mammoth 1.13.1, unpdf 1.9.1,
+  turndown 7.2.5 and tsx 4.23.16; the tooling moves to Vitest 5 and `@vitejs/plugin-react` 6.
+- The CI actions run on their current major versions (checkout v7, pnpm/action-setup v6,
+  setup-node v7).
+
 ## [0.2.0] - 2026-12-09
 
 ### Changed
@@ -70,5 +89,6 @@ The first public release.
   ledger keeps 90 days.
 - Dependencies are free of known advisories, and CI audits them on every push and weekly.
 
+[0.2.1]: https://github.com/fyildirim-debug/ArnexBrain/releases/tag/v0.2.1
 [0.2.0]: https://github.com/fyildirim-debug/ArnexBrain/releases/tag/v0.2.0
 [0.1.0]: https://github.com/fyildirim-debug/ArnexBrain/releases/tag/v0.1.0
