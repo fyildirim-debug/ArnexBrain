@@ -21,7 +21,7 @@ importers:
     dependencies:
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.27)
+        version: 2.1.11(hono@5.0.3)
       '@huggingface/transformers':
         specifier: ^3.8.1
         version: 3.8.1(@types/node@22.20.8)
@@ -29,8 +29,8 @@ importers:
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.3
+        version: 5.0.3
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
@@ -904,6 +904,10 @@ packages:
     resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+    engines: {node: '>=22.12.0'}
+
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
     engines: {node: '>= 0.8'}
@@ -1560,6 +1564,10 @@ snapshots:
     dependencies:
       hono: 4.13.27
 
+  '@hono/node-server@2.1.11(hono@5.0.3)':
+    dependencies:
+      hono: 5.0.3
+
   '@huggingface/jinja@0.5.13': {}
 
   '@huggingface/transformers@3.8.1(@types/node@22.20.8)':
@@ -2117,6 +2125,8 @@ snapshots:
       function-bind: 1.1.2
 
   hono@4.13.27: {}
+
+  hono@5.0.3: {}
 
   http-errors@2.0.1:
     dependencies:
