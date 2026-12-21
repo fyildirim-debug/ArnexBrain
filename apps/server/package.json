@@ -16,9 +16,9 @@
     "memory:load": "tsx src/eval/load-test.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@huggingface/transformers": "^3.8.1",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "hono": "^4.13.27",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.1",
